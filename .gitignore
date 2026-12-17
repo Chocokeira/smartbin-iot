@@ -1,0 +1,5 @@
+# cache Firebase CLI
+.firebase/
+firebase-debug.log
+database-debug.log
+node_modules/

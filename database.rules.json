@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "smartbin": {
+      ".read": true,
+      "$jenis": {
+        "$alat": {
+          ".write": "auth != null && auth.uid === 'X3aVnM3lGJgSQH9NDIiE47nfjB83' && ($jenis === 'status' || $jenis === 'hitung' || $jenis === 'sampah' || $jenis === 'riwayat') && $alat.length <= 32 && $alat.matches(/^[a-z0-9][a-z0-9-]*$/)",
+          ".indexOn": ["t"]
+        }
+      }
+    }
+  }
+}

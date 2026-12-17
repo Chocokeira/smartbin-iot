@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartBin</title>
+  <meta name="description" content="SmartBin: dashboard tong sampah pintar pemilah sampah basah dan kering berbasis ESP32: isi bak, baterai, riwayat, notifikasi, dan banyak alat sekaligus.">
+  <meta name="application-name" content="SmartBin">
+  <meta name="apple-mobile-web-app-title" content="SmartBin">
+  <meta name="theme-color" content="#f3f6f2">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script>try { var t = localStorage.getItem("sb-tema"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.2 11v5.5M13.8 11v5.5"/></symbol>
+      <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.2s6.2 6.7 6.2 11.2a6.2 6.2 0 0 1-12.4 0C5.8 9.9 12 3.2 12 3.2z"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.8 7.6 12 3.5l8.2 4.1v8.8L12 20.5l-8.2-4.1zM3.8 7.6 12 11.7l8.2-4.1M12 11.7v8.8"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8.5a6 6 0 0 1 12 0c0 6.5 2.8 8.5 2.8 8.5H3.2S6 15 6 8.5M10.2 20.5a2 2 0 0 0 3.6 0"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M7.5 15l3.8-4.6 3 2.6 4.7-6"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0zM12 9.5v4M12 17h.01"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.2h2"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7H10"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true"><svg class="i"><use href="#i-trash"/></svg></span>
+        <div class="brand-text">
+          <h1>SmartBin</h1>
+          <p>Tong sampah pintar · ESP32</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill pill-online" id="pill-online" data-state="menunggu" role="status" data-tip="Status alat">
+          <span class="dot" aria-hidden="true"></span><span id="pill-online-teks">Menghubungkan…</span>
+        </span>
+        <span class="pill pill-baterai" id="pill-baterai" data-tingkat="tidak-ada" data-tip="Data baterai belum ada">
+          <span class="batt" aria-hidden="true"><span class="batt-lvl"></span></span><span id="pill-baterai-teks">—</span>
+        </span>
+        <button class="icon-btn" id="btn-notif" type="button" aria-label="Pengaturan notifikasi" data-tip="Notifikasi">
+          <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-tema" type="button" aria-label="Pakai tema gelap" data-tip="Tema gelap">
+          <svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="demo-bar" id="demo-bar" hidden>
+    <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+    <span id="demo-teks-config"><b>Mode demo.</b> Data di bawah adalah simulasi. Isi <code>js/config.js</code> dengan config Firebase untuk menampilkan data asli dari ESP32.</span>
+    <span id="demo-teks-paksa" hidden><b>Mode demo.</b> Data di bawah adalah simulasi untuk presentasi. <a href="./">Lihat data asli dari alat</a></span>
+  </div>
+
+  <main class="wrap">
+    <section class="card armada" id="armada" aria-labelledby="armada-judul" hidden>
+      <header class="card-head">
+        <h2 class="card-title" id="armada-judul"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Daftar alat</h2>
+        <p class="armada-ringkas" id="armada-ringkas">—</p>
+      </header>
+      <nav class="armada-daftar" id="armada-daftar" aria-label="Pilih alat yang ditampilkan"></nav>
+    </section>
+
+    <section id="peringatan" class="alerts" aria-live="polite" aria-label="Peringatan"></section>
+
+    <section class="grid-top" aria-label="Isi bak sampah dan status alat">
+      <article class="card bin-card" id="kartu-basah" data-jenis="basah" data-tingkat="tidak-ada">
+        <header class="card-head">
+          <span class="tag"><svg class="i" aria-hidden="true"><use href="#i-drop"/></svg>Sampah basah</span>
+          <span class="pos">Bak kiri</span>
+        </header>
+        <div class="bin-body">
+          <div class="bin" role="meter" aria-label="Isi bak sampah basah" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bin-lid"></div>
+            <div class="bin-box">
+              <div class="bin-fill"></div>
+              <div class="bin-limit"><span data-f="batas">80%</span></div>
+            </div>
+          </div>
+          <div class="bin-info">
+            <p class="big"><span class="num" data-f="persen">—</span><span class="unit">%</span></p>
+            <p class="chip" data-f="status">Menunggu data</p>
+            <dl class="facts">
+              <div><dt>Jarak sensor</dt><dd data-f="jarak">—</dd></div>
+              <div><dt>Sisa ruang</dt><dd data-f="sisa">—</dd></div>
+              <div><dt>Masuk hari ini</dt><dd data-f="hariini">—</dd></div>
+            </dl>
+          </div>
+        </div>
+      </article>
+
+      <article class="card bin-card" id="kartu-kering" data-jenis="kering" data-tingkat="tidak-ada">
+        <header class="card-head">
+          <span class="tag"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>Sampah kering</span>
+          <span class="pos">Bak kanan</span>
+        </header>
+        <div class="bin-body">
+          <div class="bin" role="meter" aria-label="Isi bak sampah kering" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bin-lid"></div>
+            <div class="bin-box">
+              <div class="bin-fill"></div>
+              <div class="bin-limit"><span data-f="batas">80%</span></div>
+            </div>
+          </div>
+          <div class="bin-info">
+            <p class="big"><span class="num" data-f="persen">—</span><span class="unit">%</span></p>
+            <p class="chip" data-f="status">Menunggu data</p>
+            <dl class="facts">
+              <div><dt>Jarak sensor</dt><dd data-f="jarak">—</dd></div>
+              <div><dt>Sisa ruang</dt><dd data-f="sisa">—</dd></div>
+              <div><dt>Masuk hari ini</dt><dd data-f="hariini">—</dd></div>
+            </dl>
+          </div>
+        </div>
+      </article>
+
+      <article class="card device-card" id="kartu-alat" data-state="menunggu">
+        <header class="card-head">
+          <span class="card-title"><svg class="i" aria-hidden="true"><use href="#i-chip"/></svg><span id="alat-nama">Perangkat ESP32</span></span>
+          <span class="id-chip" data-tip="ID alat (ID_ALAT di config.h)"><span class="sr">ID alat: </span><span id="alat-id">—</span></span>
+        </header>
+        <div class="dev-status">
+          <span class="dev-dot" aria-hidden="true"></span>
+          <div>
+            <p class="dev-state" id="alat-status">Menghubungkan…</p>
+            <p class="dev-sub">Kabar terakhir: <span id="alat-update">—</span></p>
+          </div>
+        </div>
+        <div class="dev-batt" id="alat-baterai" data-tingkat="tidak-ada">
+          <div class="dev-batt-top">
+            <span class="dev-label">Baterai</span>
+            <span><b id="alat-baterai-persen">—</b> <small id="alat-baterai-volt"></small></span>
+          </div>
+          <div class="bar" aria-hidden="true"><span></span></div>
+          <p class="dev-sub" id="alat-baterai-ket">Menunggu data</p>
+        </div>
+        <dl class="dev-list">
+          <div id="baris-lokasi" hidden><dt>Lokasi</dt><dd id="alat-lokasi">—</dd></div>
+          <div>
+            <dt>Sinyal WiFi</dt>
+            <dd><span class="sig" id="alat-sinyal" data-bar="0" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="alat-sinyal-teks">—</span></dd>
+          </div>
+          <div><dt>Alamat IP</dt><dd id="alat-ip">—</dd></div>
+          <div><dt>Menyala selama</dt><dd id="alat-uptime">—</dd></div>
+          <div><dt>Firmware</dt><dd id="alat-versi">—</dd></div>
+          <div id="baris-seri" hidden><dt>Nomor seri</dt><dd id="alat-seri">—</dd></div>
+          <div id="baris-atur" hidden><dt>Pengaturan unit</dt><dd id="alat-atur">—</dd></div>
+          <div><dt>Server</dt><dd><span class="srv" id="alat-server" data-ok="">Menghubungkan…</span></dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="stats" aria-label="Statistik sampah">
+      <div class="stat card">
+        <p class="stat-label"><span class="sw sw-basah" aria-hidden="true"></span>Basah hari ini</p>
+        <p class="stat-num" id="stat-basah">0</p>
+      </div>
+      <div class="stat card">
+        <p class="stat-label"><span class="sw sw-kering" aria-hidden="true"></span>Kering hari ini</p>
+        <p class="stat-num" id="stat-kering">0</p>
+      </div>
+      <div class="stat card stat-wide">
+        <p class="stat-label">Total hari ini</p>
+        <p class="stat-num"><span id="stat-hari">0</span> <small>sampah</small></p>
+        <div class="komp" aria-hidden="true"><span id="komp-basah"></span><span id="komp-kering"></span></div>
+        <p class="stat-sub" id="komp-ket">Belum ada sampah hari ini</p>
+      </div>
+      <div class="stat card">
+        <p class="stat-label">Total sejak awal</p>
+        <p class="stat-num" id="stat-total">0</p>
+        <p class="stat-sub" id="stat-total-rinci">0 basah · 0 kering</p>
+      </div>
+      <div class="stat card">
+        <p class="stat-label">Terakhir masuk</p>
+        <p class="stat-num stat-jenis" id="stat-terakhir" data-jenis="">—</p>
+        <p class="stat-sub" id="stat-terakhir-waktu">Menunggu data</p>
+      </div>
+    </section>
+
+    <section class="grid-bottom">
+      <article class="card chart-card">
+        <header class="card-head">
+          <span class="card-title"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Riwayat isi bak</span>
+          <div class="seg" role="group" aria-label="Rentang waktu grafik">
+            <button type="button" data-rentang="6j" aria-pressed="true">6 jam</button>
+            <button type="button" data-rentang="24j" aria-pressed="false">24 jam</button>
+            <button type="button" data-rentang="7h" aria-pressed="false">7 hari</button>
+          </div>
+        </header>
+        <div class="legend" role="group" aria-label="Tampilkan atau sembunyikan garis">
+          <button type="button" data-seri="0" aria-pressed="true"><span class="sw sw-basah"></span>Basah</button>
+          <button type="button" data-seri="1" aria-pressed="true"><span class="sw sw-kering"></span>Kering</button>
+          <button type="button" data-seri="2" aria-pressed="true"><span class="sw sw-baterai"></span>Baterai</button>
+        </div>
+        <div class="chart-box">
+          <canvas id="grafik" aria-label="Grafik riwayat persen isi bak basah, bak kering, dan baterai" role="img"></canvas>
+          <p class="empty" id="grafik-kosong" hidden>Belum ada data riwayat pada rentang ini.</p>
+        </div>
+      </article>
+
+      <article class="card log-card">
+        <header class="card-head">
+          <span class="card-title"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Sampah masuk terbaru</span>
+        </header>
+        <ol class="log" id="log"></ol>
+        <p class="empty" id="log-kosong">Menunggu data…</p>
+      </article>
+    </section>
+
+    <section class="card demo-panel" id="demo-panel" hidden aria-label="Panel simulasi">
+      <header class="card-head">
+        <span class="card-title"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Panel simulasi (mode demo)</span>
+        <span class="demo-target">Untuk alat <b id="demo-alat">—</b></span>
+      </header>
+      <p class="demo-ket">Pakai tombol ini untuk menunjukkan semua fitur saat presentasi: isi bak, peringatan penuh, baterai lemah, alat offline, dan alat baru dengan ID lain. Pilih alat lain di daftar alat di atas.</p>
+      <div class="demo-btns">
+        <button type="button" class="btn" data-aksi="tambah-basah"><svg class="i" aria-hidden="true"><use href="#i-drop"/></svg>Buang sampah basah</button>
+        <button type="button" class="btn" data-aksi="tambah-kering"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>Buang sampah kering</button>
+        <button type="button" class="btn" data-aksi="kosongkan">Kosongkan kedua bak</button>
+        <button type="button" class="btn toggle" data-aksi="baterai" aria-pressed="false">Baterai lemah</button>
+        <button type="button" class="btn toggle" data-aksi="offline" aria-pressed="false">Alat offline</button>
+        <button type="button" class="btn toggle" data-aksi="auto" aria-pressed="true">Sampah otomatis</button>
+        <button type="button" class="btn" data-aksi="tambah-alat"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Tambah alat (ID baru)</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="sumber-info">Memuat…</span>
+  </footer>
+
+  <dialog id="dlg-notif" aria-labelledby="dlg-judul">
+    <div class="dlg">
+      <header class="dlg-head">
+        <h2 id="dlg-judul">Notifikasi</h2>
+        <button type="button" class="icon-btn" id="btn-tutup-dlg" aria-label="Tutup"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+
+      <section class="dlg-sec">
+        <h3><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Notifikasi browser</h3>
+        <p class="izin" id="izin-status" data-ok="">Memeriksa…</p>
+        <div class="row-btn">
+          <button type="button" class="btn primary" id="btn-izin" hidden>Izinkan notifikasi</button>
+          <button type="button" class="btn" id="btn-tes-browser">Kirim tes</button>
+        </div>
+        <fieldset class="opsi-grup">
+          <legend>Beri tahu saat (berlaku untuk semua alat)</legend>
+          <label class="opsi">
+            <span class="opsi-teks"><b>Bak hampir penuh atau penuh</b><small>Saat isi bak melewati batas hampir penuh</small></span>
+            <input type="checkbox" class="switch" role="switch" name="penuh">
+          </label>
+          <label class="opsi">
+            <span class="opsi-teks"><b>Baterai lemah</b><small>Saat baterai di bawah batas baterai lemah</small></span>
+            <input type="checkbox" class="switch" role="switch" name="baterai">
+          </label>
+          <label class="opsi">
+            <span class="opsi-teks"><b>Alat offline atau online lagi</b><small>Saat alat berhenti atau kembali mengirim kabar</small></span>
+            <input type="checkbox" class="switch" role="switch" name="offline">
+          </label>
+          <label class="opsi">
+            <span class="opsi-teks"><b>Setiap ada sampah masuk</b><small>Hanya untuk alat yang sedang dibuka</small></span>
+            <input type="checkbox" class="switch" role="switch" name="sampah">
+          </label>
+        </fieldset>
+        <p class="note">Batas hampir penuh: <b id="batas-info">80%</b>, baterai lemah: <b id="batas-baterai-info">20%</b> (diatur di <code>config.h</code> ESP32). Notifikasi browser hanya muncul selama dashboard terbuka, boleh di tab belakang.</p>
+      </section>
+
+      <section class="dlg-sec">
+        <h3><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Push ke HP (walau browser ditutup)</h3>
+        <p>ESP32 mengirim notifikasi langsung lewat layanan gratis <b>ntfy</b>, jadi tetap masuk walau website tidak dibuka. Semua alat memakai topik yang sama, dan nama alat ikut tertulis di notifikasinya.</p>
+        <ol class="steps">
+          <li>Pasang aplikasi <b>ntfy</b> dari Play Store / App Store.</li>
+          <li>Tekan <b>+</b> lalu langganan topik: <code id="ntfy-topik">—</code>
+            <button type="button" class="mini" id="btn-salin-topik" aria-label="Salin nama topik" data-tip="Salin"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></li>
+          <li>Tekan tombol tes di bawah. Notifikasi harus muncul di HP.</li>
+        </ol>
+        <div class="row-btn">
+          <button type="button" class="btn primary" id="btn-tes-hp">Kirim tes ke HP</button>
+          <a class="btn" id="ntfy-link" href="https://ntfy.sh" target="_blank" rel="noopener">Buka di web ntfy<svg class="i" aria-hidden="true"><use href="#i-link"/></svg></a>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
