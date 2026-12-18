@@ -26,8 +26,18 @@ export function buatSumberDemo() {
   // kelembapan sampah saat dipilah, seperti sensor kelembapan ESP32 (basah >= 40%)
   const lembapDemo = (jenis) => Math.round(jenis === "basah" ? acak(55, 95) : acak(0, 25));
   const salin = (o) => ({ ...o });
+  const jeda = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const alat = new Map(); // id -> keadaan alat palsu
+  // Perintah ganti ID dari "admin" (seperti /perintah/<seri> di Firebase): seri -> { id, nama, lokasi, t, ambilPada }
+  const perintah = new Map();
+  const mulaiUlang = []; // unit yang sedang "mulai ulang" setelah menerima perintah
+  let adminEmail = "";
+  let nMac = 0;
+  // Nomor seri palsu (MAC lokal 02:5B:...), satu per board demo
+  const macDemo = () => `02:5B:00:00:00:${(++nMac).toString(16).toUpperCase().padStart(2, "0")}`;
+  const kunciSeri = (mac) => mac.replace(/:/g, "").toLowerCase();
+
   let pilihan = null;     // ID alat yang sedang dibuka di website
   let h = null;
   let cbHariIni = null;
@@ -44,6 +54,7 @@ export function buatSumberDemo() {
     const t = now();
     const a = {
       id: def.id, nama: def.nama, lokasi: def.lokasi, ip: def.ip, rssi: def.rssi,
+      mac: def.mac || macDemo(), pengaturan: "config.h", berhenti: false,
       jeda: def.jeda || [25, 50],
       basah: 3, kering: 3, baterai: 100,
       offline: !!def.offlineMenit,
@@ -120,11 +131,18 @@ export function buatSumberDemo() {
       batas_baterai: 20,
       interval_s: INTERVAL_S,
       versi: "demo",
+      mac: a.mac,
+      pengaturan: a.pengaturan,
+      ganti_id: true,
       updated_at: a.terakhirKabar,
     };
   }
 
   const kirimSemua = () => h && h.semua(Object.fromEntries([...alat.values()].map((a) => [a.id, buatStatus(a)])));
+  const kirimPerintah = () => h && h.perintah && h.perintah(Object.fromEntries([...perintah].map(([seri, p]) => {
+    const { ambilPada, ...isi } = p;
+    return [seri, isi];
+  })));
   const kirimHitung = () => { const a = terpilih(); if (h) h.hitung(a ? salin(a.hitung) : null); };
   const kirimLog = () => { const a = terpilih(); if (h) h.log(a ? a.sampah.slice(-30).reverse().map(salin) : []); };
   const kirimHariIni = () => {
@@ -151,7 +169,7 @@ export function buatSumberDemo() {
   }
 
   function tambah(a, jenis) {
-    if (!a || a.offline) return false;
+    if (!a || a.offline || a.berhenti) return false;
     a.sampah.push({ id: idBaru(a), t: now(), jenis, lembap: lembapDemo(jenis) });
     a.hitung[jenis] += 1;
     if (a.id === pilihan) {
@@ -161,7 +179,7 @@ export function buatSumberDemo() {
     }
     // Seperti ESP32: isi bak diukur ulang beberapa detik setelah sampah jatuh.
     setTimeout(() => {
-      if (a.offline || alat.get(a.id) !== a) return;
+      if (a.offline || a.berhenti || alat.get(a.id) !== a) return;
       a[jenis] = Math.min(100, a[jenis] + acak(4, 9));
       kabar(a);
       kirimSemua();
@@ -171,7 +189,7 @@ export function buatSumberDemo() {
   }
 
   function kosongkan(a, jenis) {
-    if (!a || a.offline) return false;
+    if (!a || a.offline || a.berhenti) return false;
     for (const j of jenis ? [jenis] : JENIS) {
       a[j] = acak(1, 4);
       a.penuhSejak[j] = 0;
@@ -186,14 +204,14 @@ export function buatSumberDemo() {
     if (!a) return;
     a.offline = aktif;
     if (aktif) a.terakhirKabar = now() - 2 * MENIT; // seolah kabar terakhir 2 menit lalu
-    else kabar(a);
+    else if (!a.berhenti) kabar(a); // board yang sudah pindah ID tidak mengirim kabar dari ID lama
     kirimSemua();
   }
 
   function setBateraiLemah(a, aktif) {
     if (!a) return;
     a.baterai = aktif ? 14 : 76;
-    if (!a.offline) {
+    if (!a.offline && !a.berhenti) {
       kabar(a);
       kirimSemua();
     }
@@ -214,11 +232,49 @@ export function buatSumberDemo() {
     return a.id;
   }
 
+  // Board yang menerima perintah menyala lagi dengan identitas baru. ID yang sudah pernah ada
+  // (mis. kembali ke tong-01) dipakai lagi beserta datanya, seperti di Firebase.
+  function nyalakanSebagai(dari, id, nama, lokasi) {
+    let a = alat.get(id);
+    if (a && a !== dari) {
+      Object.assign(a, { mac: dari.mac, ip: dari.ip, rssi: dari.rssi, jeda: dari.jeda, auto: dari.auto, offline: false });
+    } else if (!a) {
+      a = buatAlat({ id, nama, lokasi, ip: dari.ip, rssi: dari.rssi, jeda: dari.jeda, baru: true, mac: dari.mac });
+      a.auto = dari.auto;
+      a.baterai = dari.baterai;
+      alat.set(id, a);
+    }
+    Object.assign(a, { nama, lokasi, pengaturan: "web", berhenti: false, mulai: now(), tSampahBerikut: now() + acak(5000, 10000) });
+    kabar(a);
+    kirimSemua();
+  }
+
+  function jalankanPerintah(t) {
+    for (const [seri, p] of perintah) {
+      if (t < p.ambilPada) continue;
+      // hanya board yang menyala & online yang mengambil perintah (tiap 20 detik di ESP32; dipercepat di demo)
+      const a = [...alat.values()].find((x) => kunciSeri(x.mac) === seri && !x.offline && !x.berhenti);
+      if (!a) continue;
+      perintah.delete(seri);
+      kirimPerintah();
+      a.berhenti = true; // mulai ulang: berhenti mengirim kabar sebentar
+      mulaiUlang.push({ dari: a, id: p.id, nama: p.nama || "", lokasi: p.lokasi || "", pada: t + acak(5000, 8000) });
+    }
+    for (let i = mulaiUlang.length - 1; i >= 0; i--) {
+      const m = mulaiUlang[i];
+      if (t < m.pada) continue;
+      mulaiUlang.splice(i, 1);
+      nyalakanSebagai(m.dari, m.id, m.nama, m.lokasi);
+    }
+  }
+
+
   function detik() {
     const t = now();
     let berubah = false;
+    jalankanPerintah(t);
     for (const a of alat.values()) {
-      if (a.offline) continue;
+      if (a.offline || a.berhenti) continue;
       if (a.auto && t >= a.tSampahBerikut) {
         tambah(a, Math.random() < 0.55 ? "basah" : "kering");
         a.tSampahBerikut = t + acak(a.jeda[0], a.jeda[1]) * 1000;
@@ -251,6 +307,7 @@ export function buatSumberDemo() {
       for (const def of ALAT_AWAL) alat.set(def.id, buatAlat(def));
       h.koneksi(true);
       kirimSemua();
+      kirimPerintah();
       setInterval(detik, 1000);
     },
 
@@ -286,6 +343,31 @@ export function buatSumberDemo() {
         return a ? { offline: a.offline, auto: a.auto, bateraiLemah: a.baterai <= 20 } : { offline: false, auto: false, bateraiLemah: false };
       },
       tambahAlat,
+    },
+
+    // Admin tiruan untuk dialog "Ganti ID unit": email & password apa saja diterima.
+    admin: {
+      get email() { return adminEmail; },
+      async masuk(email, sandi) {
+        await jeda(600);
+        if (!email || !sandi) throw Object.assign(new Error("Isi email dan password."), { kode: "kosong" });
+        adminEmail = email;
+        return { email };
+      },
+      keluar() { adminEmail = ""; },
+      async kirim(seri, { id, nama, lokasi }) {
+        await jeda(350);
+        if (!adminEmail) throw Object.assign(new Error("Sesi admin sudah berakhir. Masuk lagi."), { kode: "sesi" });
+        const t = now();
+        perintah.set(seri, { id, ...(nama ? { nama } : {}), ...(lokasi ? { lokasi } : {}), t, ambilPada: t + acak(4000, 9000) });
+        kirimPerintah();
+        return { t };
+      },
+      async batal(seri) {
+        await jeda(250);
+        perintah.delete(seri);
+        kirimPerintah();
+      },
     },
   };
 }
