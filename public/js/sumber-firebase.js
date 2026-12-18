@@ -50,6 +50,8 @@ export function buatSumberFirebase(CONFIG) {
       onValue(ref(db, ".info/connected"), (s) => h.koneksi(s.val() === true));
       // Status SEMUA alat (kecil: satu objek per alat). Alat baru otomatis ikut muncul.
       onValue(ref(db, `${akar}/status`), (s) => h.semua(s.val()), gagal("status"));
+      // Perintah ganti ID yang masih menunggu (kecil, biasanya kosong). Gagal membaca tidak mengganggu dashboard.
+      onValue(ref(db, `${akar}/perintah`), (s) => h.perintah && h.perintah(s.val()), (err) => console.warn("[SmartBin] Gagal membaca perintah:", err));
     },
 
     // Buka satu alat: total hitungan dan 30 sampah terakhirnya. Listener alat sebelumnya dilepas.
