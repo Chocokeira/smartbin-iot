@@ -38,8 +38,13 @@
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7H10"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.6c0 4.6-3.1 8.3-7.5 9.4-4.4-1.1-7.5-4.8-7.5-9.4V6z"/><path d="m9 12 2.2 2.2L15.3 10"/></symbol>
       <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4.2L19.3 8.9a2.6 2.6 0 0 0-3.7-3.7L4.5 16.3zM14 6.8l3.6 3.6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M14.5 4.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3M10 16.5 14.5 12 10 7.5M14.5 12H4"/></symbol>
     </defs>
   </svg>
 
@@ -59,6 +64,9 @@
         <span class="pill pill-baterai" id="pill-baterai" data-tingkat="tidak-ada" data-tip="Data baterai belum ada">
           <span class="batt" aria-hidden="true"><span class="batt-lvl"></span></span><span id="pill-baterai-teks">—</span>
         </span>
+        <a class="icon-btn" id="btn-sistem" href="sistem.html" aria-label="Keamanan dan edge computing" data-tip="Keamanan & edge computing">
+          <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+        </a>
         <button class="icon-btn" id="btn-notif" type="button" aria-label="Pengaturan notifikasi" data-tip="Notifikasi">
           <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
         </button>
@@ -168,8 +176,12 @@
           <div><dt>Firmware</dt><dd id="alat-versi">—</dd></div>
           <div id="baris-seri" hidden><dt>Nomor seri</dt><dd id="alat-seri">—</dd></div>
           <div id="baris-atur" hidden><dt>Pengaturan unit</dt><dd id="alat-atur">—</dd></div>
+          <div id="baris-perintah" hidden><dt>Perintah website</dt><dd id="alat-perintah">—</dd></div>
           <div><dt>Server</dt><dd><span class="srv" id="alat-server" data-ok="">Menghubungkan…</span></dd></div>
         </dl>
+        <div class="dev-aksi">
+          <button type="button" class="btn" id="btn-ganti-id" disabled><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg>Ganti ID unit</button>
+        </div>
       </article>
     </section>
 
@@ -249,7 +261,7 @@
   </main>
 
   <footer class="foot">
-    <span id="sumber-info">Memuat…</span>
+    <span id="sumber-info">Memuat…</span> · <a href="sistem.html">Keamanan &amp; edge computing</a>
   </footer>
 
   <dialog id="dlg-notif" aria-labelledby="dlg-judul">
@@ -300,6 +312,66 @@
         <div class="row-btn">
           <button type="button" class="btn primary" id="btn-tes-hp">Kirim tes ke HP</button>
           <a class="btn" id="ntfy-link" href="https://ntfy.sh" target="_blank" rel="noopener">Buka di web ntfy<svg class="i" aria-hidden="true"><use href="#i-link"/></svg></a>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-ganti" aria-labelledby="ganti-judul">
+    <div class="dlg">
+      <header class="dlg-head">
+        <h2 id="ganti-judul">Ganti ID unit</h2>
+        <button type="button" class="icon-btn" id="btn-tutup-ganti" aria-label="Tutup"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="ganti-unit" id="ganti-unit"></div>
+
+      <section class="ganti-tahap" id="ganti-tidak-bisa" hidden>
+        <p class="pesan" data-tipe="waspada" id="ganti-alasan"></p>
+        <div class="row-btn"><button type="button" class="btn" data-tutup-ganti>Tutup</button></div>
+      </section>
+
+      <form class="ganti-tahap" id="ganti-masuk" novalidate hidden>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Masuk sebagai admin</h3>
+        <p class="note" id="masuk-ket">Hanya akun admin yang bisa mengganti ID unit. Akun admin dibuat pemilik proyek di Firebase Console (lihat PANDUAN-DEPLOY.md).</p>
+        <label class="isian"><span>Email</span><input type="email" id="admin-email" autocomplete="username" spellcheck="false" autocapitalize="off" inputmode="email"></label>
+        <label class="isian"><span>Password</span>
+          <span class="isian-sandi"><input type="password" id="admin-sandi" autocomplete="current-password">
+            <button type="button" class="lihat-sandi" id="btn-lihat-sandi" aria-label="Tampilkan password" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button></span>
+        </label>
+        <div class="pesan" id="masuk-pesan" data-tipe="galat" hidden></div>
+        <div class="row-btn"><button type="submit" class="btn primary" id="btn-masuk">Masuk</button></div>
+      </form>
+
+      <form class="ganti-tahap" id="ganti-isi" novalidate hidden>
+        <div class="ganti-admin"><span>Admin: <b id="admin-nama">—</b></span>
+          <button type="button" class="btn-teks" id="btn-keluar-admin"><svg class="i" aria-hidden="true"><use href="#i-out"/></svg>Keluar</button></div>
+        <div class="pilih-unit" role="group" aria-label="Pilihan cepat ID unit">
+          <button type="button" data-unit="1" aria-pressed="false">Unit 1</button>
+          <button type="button" data-unit="2" aria-pressed="false">Unit 2</button>
+          <button type="button" data-unit="3" aria-pressed="false">Unit 3</button>
+          <button type="button" data-unit="4" aria-pressed="false">Unit 4</button>
+        </div>
+        <label class="isian"><span>ID unit baru</span><input id="ganti-id" maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="ganti-id-ket">
+          <small id="ganti-id-ket">Huruf kecil, angka, dan tanda minus (maks. 32), mis. tong-02.</small></label>
+        <label class="isian"><span>Nama <small>(boleh kosong)</small></span><input id="ganti-nama" maxlength="40" autocomplete="off"></label>
+        <label class="isian"><span>Lokasi <small>(boleh kosong)</small></span><input id="ganti-lokasi" maxlength="60" autocomplete="off"></label>
+        <div class="pesan" id="isi-pesan" hidden></div>
+        <div class="row-btn"><button type="submit" class="btn primary" id="btn-kirim-ganti">Kirim ke unit</button></div>
+        <p class="note">Unit mengecek perintah tiap 20 detik, lalu mulai ulang sendiri dengan ID baru (sekitar 30–60 detik). WiFi tidak berubah. Hitungan dan riwayat disimpan per ID: kembali ke ID lama berarti datanya dilanjutkan.</p>
+      </form>
+
+      <section class="ganti-tahap" id="ganti-proses" hidden>
+        <ol class="proses">
+          <li data-langkah="kirim" data-s="ok"><span>Perintah tersimpan di Firebase</span></li>
+          <li data-langkah="ambil" data-s="jalan"><span>Diterima unit <small>(cek tiap 20 detik)</small></span></li>
+          <li data-langkah="nyala" data-s=""><span id="proses-nyala">Unit menyala lagi dengan ID baru</span></li>
+        </ol>
+        <p class="proses-waktu" id="proses-waktu"></p>
+        <div class="pesan" id="proses-pesan" hidden></div>
+        <div class="row-btn">
+          <button type="button" class="btn primary" id="btn-selesai-ganti" data-tutup-ganti hidden>Selesai</button>
+          <button type="button" class="btn" id="btn-batal-perintah">Batalkan perintah</button>
+          <button type="button" class="btn" id="btn-tutup-proses" data-tutup-ganti>Tutup</button>
         </div>
       </section>
     </div>

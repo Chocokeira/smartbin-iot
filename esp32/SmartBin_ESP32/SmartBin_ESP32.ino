@@ -11,6 +11,9 @@
     - v1.4: isi bak tidak diukur selama nampan memilah (smartbinMulaiMemilah / smartbinSelesaiMemilah),
       dan sensor IR harus kosong minimal IR_KOSONG_MIN_MS sebelum sampah baru dihitung, supaya kedipan
       saat nampan bergerak (atau sampah yang tersangkut di nampan) tidak memicu pemilahan berulang.
+    - v1.5: satu firmware untuk semua unit; ID/nama/lokasi/WiFi diatur lewat HP (tahan BOOT 3 detik).
+    - v1.6: ID/nama/lokasi juga bisa diganti dari website oleh akun admin (alat mengecek tiap 20 detik,
+      lalu mulai ulang sendiri setelah nampan diam dan semua data terkirim).
 
   Pembagian tugas:
     - loop() (core 1)          : sensor IR -> ukur kelembapan -> putuskan basah/kering -> gerakkan servo.
