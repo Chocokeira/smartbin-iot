@@ -1,11 +1,13 @@
 // Sumber data asli: Firebase Realtime Database (diisi oleh ESP32).
 // Website hanya MEMBACA data; yang boleh menulis hanya akun ESP32 (lihat database.rules.json).
+// Satu-satunya tulisan dari website adalah perintah ganti ID oleh akun admin (admin.js, lewat REST).
 //
 // Satu database bisa berisi banyak alat. Data dikelompokkan per jenis, lalu per ID alat:
 //   /<akar>/status/<id>            status terakhir tiap alat (dibaca semua sekaligus untuk daftar alat)
 //   /<akar>/hitung/<id>            total sampah sejak awal
 //   /<akar>/sampah/<id>/<kunci>    log sampah
 //   /<akar>/riwayat/<id>/<kunci>   titik grafik
+//   /<akar>/perintah/<seri>        perintah ganti ID dari admin yang belum diambil unit (firmware v1.6)
 // Hitungan, log, dan riwayat hanya dibaca untuk alat yang sedang dibuka.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
