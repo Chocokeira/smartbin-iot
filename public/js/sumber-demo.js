@@ -37,7 +37,6 @@ export function buatSumberDemo() {
   // Nomor seri palsu (MAC lokal 02:5B:...), satu per board demo
   const macDemo = () => `02:5B:00:00:00:${(++nMac).toString(16).toUpperCase().padStart(2, "0")}`;
   const kunciSeri = (mac) => mac.replace(/:/g, "").toLowerCase();
-
   let pilihan = null;     // ID alat yang sedang dibuka di website
   let h = null;
   let cbHariIni = null;
@@ -267,7 +266,6 @@ export function buatSumberDemo() {
       nyalakanSebagai(m.dari, m.id, m.nama, m.lokasi);
     }
   }
-
 
   function detik() {
     const t = now();

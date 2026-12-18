@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keamanan & Edge Computing · SmartBin</title>
+  <meta name="description" content="SmartBin: cara alat mengolah data di dalam tong (edge computing) dan cara datanya dilindungi (keamanan), dengan bukti langsung dari ESP32.">
+  <meta name="application-name" content="SmartBin">
+  <meta name="theme-color" content="#f3f6f2">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/sistem.css">
+  <script>try { var t = localStorage.getItem("sb-tema"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script type="module" src="js/sistem.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.2 11v5.5M13.8 11v5.5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12h-15M10.5 6l-6 6 6 6"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2.5 12h4l2.5-6.5 5 13 2.5-6.5h5"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><path d="M4 5.5h16M4 12h16M4 18.5h16M9.5 3.5v17M15 3.5v17"/></symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3.5v17M5 20.5h14M5.5 7h13M5.5 7 3 13.5a2.7 2.7 0 0 0 5 0zM18.5 7 16 13.5a2.7 2.7 0 0 0 5 0z"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 19.5 6v5.6c0 4.6-3.1 8.3-7.5 9.4-4.4-1.1-7.5-4.8-7.5-9.4V6z"/><path d="m9 12 2.2 2.2L15.3 10"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0zM12 9.5v4M12 17h.01"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16.2 9.5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand brand-link" href="./">
+        <span class="brand-logo" aria-hidden="true"><svg class="i"><use href="#i-trash"/></svg></span>
+        <div class="brand-text">
+          <h1>SmartBin</h1>
+          <p>Keamanan & edge computing</p>
+        </div>
+      </a>
+      <div class="top-actions">
+        <a class="btn btn-kembali" href="./" id="link-dashboard"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span>Dashboard</span></a>
+        <button class="icon-btn" id="btn-tema" type="button" aria-label="Pakai tema gelap" data-tip="Tema gelap">
+          <svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="demo-bar" id="demo-bar" hidden>
+    <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+    <span><b>Mode demo.</b> Angka di bagian <i>Bukti langsung</i> adalah contoh. Isi <code>js/config.js</code> dengan config Firebase untuk melihat data asli dari ESP32.</span>
+  </div>
+
+  <main class="wrap sistem">
+    <section class="card pembuka">
+      <h2>Keamanan &amp; edge computing</h2>
+      <p>Bagaimana SmartBin mengolah data di dalam alat sebelum dikirim, dan bagaimana datanya dilindungi. Angka di bagian
+        <b>Bukti langsung</b> dibaca dari Firebase, sama seperti dashboard; tombol <b>Uji akses</b> mencoba database tanpa login.</p>
+      <nav class="lompat" aria-label="Bagian halaman">
+        <a href="#edge">Edge computing</a>
+        <a href="#bukti">Bukti langsung</a>
+        <a href="#banding">Edge vs cloud</a>
+        <a href="#keamanan">Keamanan</a>
+        <a href="#uji">Uji akses</a>
+        <a href="#ancaman">Ancaman</a>
+      </nav>
+    </section>
+
+    <!-- ============================================================ EDGE COMPUTING -->
+    <section class="card" id="edge" aria-labelledby="judul-edge">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-edge"><svg class="i" aria-hidden="true"><use href="#i-chip"/></svg>Edge computing: data diolah di dalam tong</h2>
+      </div>
+      <p class="teks"><b>Edge computing</b> berarti data diolah di dekat sumbernya, di perangkat itu sendiri, bukan dikirim mentah
+        semuanya ke cloud. Di SmartBin, <b>edge</b> adalah ESP32 di dalam tong: ia membaca sensor, membuang bacaan yang salah,
+        memutuskan basah atau kering, lalu menggerakkan servo, tanpa menunggu internet. <b>Cloud</b> (Firebase) dipakai untuk yang
+        memang perlu terpusat: menyimpan riwayat, menggabungkan banyak unit, mengatur hak akses, dan menampilkan ke mana saja.</p>
+      <ol class="alur" aria-label="Alur data">
+        <li><b>Sensor</b><span>2 ultrasonik, kelembapan, IR</span><em>±280 ping/menit + IR tiap 20 ms</em></li>
+        <li class="alur-edge"><b>ESP32 · edge</b><span>saring, putuskan basah/kering, gerakkan servo, antrekan saat offline</span><em>keputusan &lt; 1 ms</em></li>
+        <li><b>Firebase · cloud</b><span>simpan, atur siapa boleh menulis</span><em>±2,2 pesan + 3 cek/menit</em></li>
+        <li><b>Website</b><span>tampil langsung di HP dan laptop</span><em>tanpa refresh</em></li>
+      </ol>
+    </section>
+
+    <section class="card" id="bukti" aria-labelledby="judul-bukti">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-bukti"><svg class="i" aria-hidden="true"><use href="#i-pulse"/></svg>Bukti langsung dari alat</h2>
+        <div class="pilih-alat" id="pilih-alat" role="group" aria-label="Pilih alat" hidden></div>
+      </div>
+      <p class="bukti-info" id="bukti-info" data-state="menunggu"><span class="dot" aria-hidden="true"></span><span id="bukti-info-teks">Memuat data dari Firebase…</span></p>
+
+      <div class="bukti-grid">
+        <article class="bukti-box bukti-bak" data-jenis="basah" id="bak-basah">
+          <h3>Bak basah (kiri)</h3>
+          <p class="bukti-sub">Siklus ukur terakhir: 7 ping ultrasonik</p>
+          <div class="ping-baris" aria-hidden="true"></div>
+          <p class="ping-ket"></p>
+          <ul class="langkah"></ul>
+          <p class="hasil"><span class="hasil-angka">—</span><span class="hasil-ket">isi bak, dikirim ke cloud</span></p>
+        </article>
+        <article class="bukti-box bukti-bak" data-jenis="kering" id="bak-kering">
+          <h3>Bak kering (kanan)</h3>
+          <p class="bukti-sub">Siklus ukur terakhir: 7 ping ultrasonik</p>
+          <div class="ping-baris" aria-hidden="true"></div>
+          <p class="ping-ket"></p>
+          <ul class="langkah"></ul>
+          <p class="hasil"><span class="hasil-angka">—</span><span class="hasil-ket">isi bak, dikirim ke cloud</span></p>
+        </article>
+      </div>
+
+      <div class="legenda" aria-hidden="true">
+        <span><i class="ping" data-k="ok"></i>memantul, dipakai</span>
+        <span><i class="ping" data-k="buang"></i>dibuang (di luar ukuran bak)</span>
+        <span><i class="ping" data-k="tanpa_gema"></i>tanpa pantulan</span>
+        <span><i class="ping" data-k="diam"></i>sensor tidak menjawab</span>
+      </div>
+
+      <div class="bukti-grid">
+        <article class="bukti-box">
+          <h3>Keputusan basah/kering terakhir</h3>
+          <p class="bukti-sub">8 bacaan sensor kelembapan dirata-rata. <b>≥ 40% = basah</b> (servo ke kiri), di bawahnya kering
+            (servo ke kanan). Yang dikirim ke cloud hanya hasilnya.</p>
+          <ul class="keputusan" id="keputusan"><li class="kosong">Memuat…</li></ul>
+        </article>
+        <article class="bukti-box">
+          <h3>Data yang dihemat</h3>
+          <p class="bukti-sub">Bacaan mentah diolah di ESP32; yang keluar ke internet hanya ringkasannya.</p>
+          <div class="hemat">
+            <div class="hemat-baris">
+              <span>Ping ultrasonik diolah di alat</span><b>280 / menit</b>
+              <span class="batang"><span style="--w:100%"></span></span>
+            </div>
+            <div class="hemat-baris">
+              <span>Pesan dikirim ke cloud (status + riwayat)</span><b>±2,2 / menit</b>
+              <span class="batang batang-kecil"><span style="--w:0.79%"></span></span>
+            </div>
+            <div class="hemat-baris">
+              <span>Cek perintah ganti ID (hanya membaca, v1.6)</span><b>3 / menit</b>
+              <span class="batang batang-kecil"><span style="--w:1.07%"></span></span>
+            </div>
+          </div>
+          <p class="hemat-hasil">Total ±5,2 request per menit: <b>±98% lebih sedikit</b> daripada mengirim semua ping, belum termasuk sensor IR (dicek tiap 20 ms) yang sama sekali tidak dikirim.</p>
+          <p class="bukti-sub" id="hemat-uptime"></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card" id="tugas" aria-labelledby="judul-tugas">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-tugas"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg>Pembagian tugas edge dan cloud</h2>
+      </div>
+      <div class="tabel-wrap">
+        <table class="tabel">
+          <thead><tr><th scope="col">Tugas</th><th scope="col" class="kol-edge">ESP32 (edge)</th><th scope="col">Firebase (cloud)</th><th scope="col">Website</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Pilah basah/kering</th><td class="kol-edge">8 bacaan kelembapan dirata-rata, ≥ 40% basah, lalu servo</td><td>–</td><td>Menampilkan hasil + kelembapan</td></tr>
+            <tr><th scope="row">Isi bak</th><td class="kol-edge">7 ping tiap 3 detik, bacaan mustahil dibuang, median, lalu median 3 siklus, jadi persen</td><td>Menyimpan persen</td><td>Gambar bak, grafik</td></tr>
+            <tr><th scope="row">Deteksi sampah masuk</th><td class="kol-edge">IR dicek tiap 20 ms, dikonfirmasi 50 ms, harus kosong ≥ 0,3 detik dulu</td><td>–</td><td>–</td></tr>
+            <tr><th scope="row">Bak penuh</th><td class="kol-edge">≥ 80% dua kali berturut-turut, notifikasi ke HP; aktif lagi setelah &lt; 65%</td><td>–</td><td>Notifikasi browser</td></tr>
+            <tr><th scope="row">Kapan mengirim</th><td class="kol-edge">Status hanya kalau berubah ≥ 2% atau tiap 30 detik; riwayat tiap 5 menit</td><td>–</td><td>–</td></tr>
+            <tr><th scope="row">Internet putus</th><td class="kol-edge">Antrean 20 sampah, jam aslinya dari NTP</td><td>–</td><td>Online / Offline</td></tr>
+            <tr><th scope="row">Ganti ID unit (v1.6)</th><td class="kol-edge">Cek perintah tiap 20 detik, ID dicek ulang, disimpan ke flash hanya saat aman (tidak sedang memilah, antrean kosong), lalu mulai ulang</td><td>Menyimpan perintah; aturan: hanya akun admin</td><td>Login admin, kirim perintah, pantau sampai unit menyala lagi</td></tr>
+            <tr><th scope="row">Simpan, riwayat, hak akses</th><td class="kol-edge">–</td><td>Database, aturan akses, hosting</td><td>–</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="banding" aria-labelledby="judul-banding">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-banding"><svg class="i" aria-hidden="true"><use href="#i-scale"/></svg>Kalau semuanya diolah di cloud?</h2>
+      </div>
+      <div class="tabel-wrap">
+        <table class="tabel">
+          <thead><tr><th scope="col">Aspek</th><th scope="col" class="kol-edge">Diolah di ESP32 (sekarang)</th><th scope="col">Kalau diolah di cloud</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Kecepatan</th><td class="kol-edge">Keputusan &lt; 1 ms setelah sensor dibaca; servo bergerak ±1 detik setelah sampah masuk (0,8 detik menunggu sampah diam)</td><td>Tambah 1 request HTTPS pulang-pergi per sampah (perkiraan 1–3 detik lewat hotspot)</td></tr>
+            <tr><th scope="row">Internet putus</th><td class="kol-edge">Pemilah tetap jalan; data menyusul dengan jam aslinya</td><td>Pemilah berhenti total</td></tr>
+            <tr><th scope="row">Jumlah data</th><td class="kol-edge">±2,2 pesan per menit, ditambah 3 cek perintah ganti ID yang hanya membaca (v1.6)</td><td>±280 ping per menit (±127× lebih banyak dari pesan yang dikirim); kuota gratis cepat habis</td></tr>
+            <tr><th scope="row">Privasi</th><td class="kol-edge">Yang keluar hanya hasil: persen, jenis, kelembapan</td><td>Semua data mentah keluar ke internet</td></tr>
+            <tr><th scope="row">Kualitas data</th><td class="kol-edge">Bacaan mustahil dibuang sebelum dikirim; tidak mengukur saat nampan bergerak</td><td>Database terisi data kotor yang harus dibersihkan</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="dua-kolom">
+        <div>
+          <h3 class="sub-judul">Kelemahan edge di SmartBin</h3>
+          <ul class="daftar">
+            <li>Mengubah ambang 40% atau ukuran bak perlu upload ulang lewat USB (belum ada OTA); sejak v1.6 hanya ID, nama, dan lokasi yang bisa diganti dari website.</li>
+            <li>Sumber daya terbatas: flash 75% terpakai, tidak cukup untuk klasifikasi kamera/AI.</li>
+            <li>Cek perintah tiap 20 detik membuka koneksi HTTPS baru: ±5 KB per cek, ±0,65 GB per bulan kalau unit menyala 24 jam. Bisa diperlambat lewat <code>INTERVAL_PERINTAH_MS</code> di <code>config.h</code>.</li>
+            <li>Kalibrasi per unit; setiap unit diperbarui satu per satu.</li>
+            <li>Antrean offline hanya di RAM: hilang kalau listrik mati, maksimal 20 sampah.</li>
+            <li>Jam asli sampah tertunda hanya tepat kalau jam NTP sudah sempat tersinkron.</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="sub-judul">Coba saat demo</h3>
+          <ol class="daftar">
+            <li>Matikan hotspot. Setelah ±85 detik website menulis <i>Offline</i>.</li>
+            <li>Masukkan 1 sampah basah dan 1 kering: servo tetap memilah, karena keputusannya dibuat di ESP32.</li>
+            <li>Nyalakan lagi hotspot: dalam ±30 detik alat Online, dan kedua sampah muncul di log dengan jam aslinya.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="kesimpulan"><b>Kesimpulan:</b> SmartBin memakai arsitektur <b>hybrid</b>. Keputusan cepat dan penyaringan data
+        di edge; penyimpanan, gabungan banyak unit, grafik, dan akses dari mana saja di cloud.</p>
+    </section>
+
+    <!-- ============================================================ KEAMANAN -->
+    <section class="card" id="keamanan" aria-labelledby="judul-keamanan">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-keamanan"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Keamanan: siapa boleh apa</h2>
+      </div>
+      <div class="tabel-wrap">
+        <table class="tabel tabel-akses">
+          <thead><tr><th scope="col">Pihak</th><th scope="col">Baca data</th><th scope="col">Tulis data</th><th scope="col">Ubah setelan project</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Pengunjung website (siapa saja)</th><td><span class="izin" data-v="ya">Boleh</span> sengaja: isi bak dan log sampah bukan data rahasia</td><td><span class="izin" data-v="tidak">Tidak</span></td><td><span class="izin" data-v="tidak">Tidak</span></td></tr>
+            <tr><th scope="row">ESP32 (akun khusus perangkat)</th><td><span class="izin" data-v="ya">Boleh</span></td><td><span class="izin" data-v="batas">Terbatas</span> hanya status, hitung, sampah, riwayat, dengan ID alat yang sah; perintah hanya boleh dihapus setelah dijalankan</td><td><span class="izin" data-v="tidak">Tidak</span></td></tr>
+            <tr><th scope="row">Admin (akun yang ditandai pemilik project)</th><td><span class="izin" data-v="ya">Boleh</span></td><td><span class="izin" data-v="batas">Terbatas</span> hanya perintah ganti ID, nama, lokasi; tidak bisa menulis data alat atau menambah admin</td><td><span class="izin" data-v="tidak">Tidak</span></td></tr>
+            <tr><th scope="row">Akun lain yang berhasil login</th><td><span class="izin" data-v="ya">Boleh</span></td><td><span class="izin" data-v="tidak">Tidak</span> login saja tidak cukup, harus ditandai admin</td><td><span class="izin" data-v="tidak">Tidak</span></td></tr>
+            <tr><th scope="row">Pemilik project dan anggota tim (role Editor)</th><td><span class="izin" data-v="ya">Boleh</span></td><td><span class="izin" data-v="batas">Lewat Firebase Console</span></td><td><span class="izin" data-v="ya">Boleh</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="uji" aria-labelledby="judul-uji">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-uji"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Uji akses langsung</h2>
+        <button type="button" class="btn primary" id="btn-uji"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Jalankan uji</button>
+      </div>
+      <p class="teks">Website mencoba database <b>tanpa login</b>, persis seperti orang luar yang tahu alamatnya: membaca status
+        (harus boleh, memang publik), menulis ke status alat, dan mengirim perintah ganti ID ke unit (keduanya harus <b>ditolak</b>).
+        Permintaan tulisnya dibuat aman: hanya menghapus bagian yang memang tidak ada, jadi kalaupun lolos, tidak ada data yang berubah.</p>
+      <div class="uji-daftar">
+        <div class="uji-baris"><span class="uji-label">Baca tanpa login</span><p class="uji-hasil" id="uji-baca" data-s="belum" aria-live="polite">Belum dijalankan</p></div>
+        <div class="uji-baris"><span class="uji-label">Tulis tanpa login</span><p class="uji-hasil" id="uji-tulis" data-s="belum" aria-live="polite">Belum dijalankan</p></div>
+        <div class="uji-baris"><span class="uji-label">Perintah ganti ID tanpa login</span><p class="uji-hasil" id="uji-perintah" data-s="belum" aria-live="polite">Belum dijalankan</p></div>
+      </div>
+    </section>
+
+    <section class="card" id="ancaman" aria-labelledby="judul-ancaman">
+      <div class="card-head">
+        <h2 class="card-title" id="judul-ancaman"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Ancaman, kerentanan, dan dampaknya</h2>
+        <div class="status-legenda" aria-hidden="true">
+          <span class="status-chip" data-s="sudah">Sudah diamankan</span>
+          <span class="status-chip" data-s="sebagian">Sebagian</span>
+          <span class="status-chip" data-s="belum">Belum</span>
+        </div>
+      </div>
+      <div class="ancaman-grid">
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">1</span>Penyadapan (man-in-the-middle)</h3><span class="status-chip" data-s="belum">Belum</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>ESP32 memakai HTTPS, tetapi sertifikat server tidak dicek (<code>setInsecure</code>). Password akun alat ikut dikirim saat login.</dd></div>
+            <div><dt>Dampak</dt><dd>Penyerang di WiFi yang sama bisa mencuri akun alat, lalu memalsukan atau menghapus data semua unit.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Rendah–sedang (harus satu jaringan).</dd></div>
+            <div><dt>Langkah</dt><dd>Pasang sertifikat root (<code>setCACert</code>) untuk Firebase dan ntfy; hotspot WPA2 dengan password kuat yang tidak dibagikan.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">2</span>Data palsu / sabotase database</h3><span class="status-chip" data-s="sudah">Sudah</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Alamat database ada di kode website, jadi siapa pun bisa mencoba menulis.</dd></div>
+            <div><dt>Dampak</dt><dd>Isi bak, log, dan grafik palsu; data terhapus.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Tinggi kalau aturan database terbuka.</dd></div>
+            <div><dt>Langkah</dt><dd>Aturan database: data alat hanya boleh ditulis akun ESP32, hanya ke status/hitung/sampah/riwayat dengan ID yang sah; perintah ganti ID hanya dari akun admin. Terbukti lewat <a href="#uji">uji akses</a>. Berikutnya: aturan <code>.validate</code> untuk data alat (jenis hanya basah/kering, persen 0–100).</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">3</span>Kredensial bocor dari alat atau file</h3><span class="status-chip" data-s="sebagian">Sebagian</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Password WiFi dan akun alat tersimpan polos di <code>config.h</code> dan di flash ESP32; satu akun dipakai semua unit.</dd></div>
+            <div><dt>Dampak</dt><dd>Siapa pun yang memegang alat atau filenya bisa meniru semua unit.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Sedang (alat ada di tempat umum, file dibagikan).</dd></div>
+            <div><dt>Langkah</dt><dd>Paket kode untuk tim dibagikan tanpa password. Berikutnya: casing terkunci, Flash Encryption + Secure Boot, satu akun per unit.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">4</span>Notifikasi palsu (spoofing ntfy)</h3><span class="status-chip" data-s="belum">Belum</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Notifikasi HP memakai topik publik ntfy.sh tanpa token: siapa pun yang tahu nama topiknya bisa mengirim.</dd></div>
+            <div><dt>Dampak</dt><dd>Peringatan "PENUH" palsu atau tautan phishing ke petugas; lama-lama notifikasi diabaikan.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Sedang.</dd></div>
+            <div><dt>Langkah</dt><dd>Topik acak baru yang hanya ada di alat dan HP petugas, ditambah token akses ntfy atau server ntfy sendiri.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">5</span>Unit diambil alih lewat mode setup</h3><span class="status-chip" data-s="sebagian">Sebagian</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Menahan tombol BOOT 3 detik membuka WiFi setup dengan password bawaan yang sama di semua unit.</dd></div>
+            <div><dt>Dampak</dt><dd>ID atau WiFi alat diganti: unit melapor sebagai tong lain, atau tersambung ke WiFi penyerang.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Rendah (perlu akses fisik).</dd></div>
+            <div><dt>Langkah</dt><dd>Mode setup berhenti sendiri setelah 10 menit dan pemilah tetap jalan. Berikutnya: tombol di dalam casing, password setup unik per unit.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">6</span>Injeksi skrip (XSS) lewat data</h3><span class="status-chip" data-s="sudah">Sudah</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Nama dan lokasi alat datang dari database lalu ditampilkan di website.</dd></div>
+            <div><dt>Dampak</dt><dd>Skrip asing berjalan di browser pengunjung.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Rendah.</dd></div>
+            <div><dt>Langkah</dt><dd>Semua teks dari database di-escape sebelum ditampilkan; ID alat disaring di firmware. Berikutnya: header Content-Security-Policy dan Subresource Integrity.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">7</span>Gangguan ketersediaan</h3><span class="status-chip" data-s="sebagian">Sebagian</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Hotspot mati atau diganggu; database bisa dibaca publik sehingga kuota gratis bisa dihabiskan; sensor bisa ditutup tangan.</dd></div>
+            <div><dt>Dampak</dt><dd>Website <i>Offline</i>, data terlambat, peringatan palsu.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Sedang.</dd></div>
+            <div><dt>Langkah</dt><dd>Pemilah tetap jalan tanpa internet, antrean 20 sampah, notifikasi baru dikirim setelah 2 bacaan berturut-turut. Berikutnya: App Check, WiFi cadangan, antrean disimpan di flash.</dd></div>
+          </dl>
+        </article>
+        <article class="ancaman">
+          <div class="ancaman-head"><h3><span class="no">8</span>Password admin bocor (ganti ID dari website)</h3><span class="status-chip" data-s="sebagian">Sebagian</span></div>
+          <dl>
+            <div><dt>Kerentanan</dt><dd>Fitur ganti ID dari website hanya dilindungi email + password admin; pendaftaran akun Firebase masih terbuka.</dd></div>
+            <div><dt>Dampak</dt><dd>Penyerang yang tahu password admin bisa mengganti ID, nama, atau lokasi unit, sehingga data antarunit tercampur. Ia tetap tidak bisa mengubah WiFi, data sampah, atau menambah admin.</dd></div>
+            <div><dt>Kemungkinan</dt><dd>Rendah (admin sedikit, password kuat).</dd></div>
+            <div><dt>Langkah</dt><dd>Login saja tidak cukup: akun harus ditandai <code>admin/&lt;UID&gt;</code> oleh pemilik project di Firebase Console, dan aturan database melarang daftar admin ditulis dari luar. Isi perintah dibatasi (ID huruf kecil/angka/minus, jam dari server, unit dicek lagi di ESP32). Sesi admin hanya di memori tab dan hilang saat halaman dimuat ulang. Terbukti lewat <a href="#uji">uji akses</a>. Berikutnya: matikan pendaftaran akun publik, App Check.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <section class="card" id="langkah" aria-labelledby="judul-langkah">
+      <div class="dua-kolom">
+        <div>
+          <h2 class="card-title" id="judul-langkah"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Sudah diterapkan</h2>
+          <ol class="daftar">
+            <li><b>Aturan database:</b> hanya akun ESP32 yang boleh menulis data alat; jenis data dan ID alat dibatasi.</li>
+            <li><b>Ganti ID dari website hanya untuk admin:</b> akun harus ditandai pemilik project; isi perintah divalidasi di database dan diperiksa lagi di ESP32.</li>
+            <li><b>Akun khusus perangkat:</b> bukan akun pribadi; token login hanya di RAM, diperbarui 5 menit sebelum habis, dibuang kalau ditolak.</li>
+            <li><b>Website aman dari XSS:</b> semua teks dari database di-escape.</li>
+            <li><b>Enkripsi jalur:</b> HTTPS dari ESP32 ke Firebase dan ntfy; koneksi terenkripsi antara website dan Firebase.</li>
+            <li><b>Ketersediaan:</b> pemilah tidak bergantung internet, antrean offline, kiriman ulang tidak tercatat dobel.</li>
+            <li><b>Akses tim tanpa berbagi password:</b> anggota tim deploy dengan akun Google sendiri; paket kode yang dibagikan tidak berisi password.</li>
+          </ol>
+        </div>
+        <div>
+          <h2 class="card-title"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Usulan berikutnya</h2>
+          <ol class="daftar">
+            <li>Cek sertifikat server (<code>setCACert</code>) untuk menutup penyadapan.</li>
+            <li>Matikan pendaftaran akun publik di Firebase Authentication.</li>
+            <li>Aturan <code>.validate</code> untuk isi data.</li>
+            <li>Topik ntfy baru + token akses.</li>
+            <li>Satu akun per unit.</li>
+            <li>Flash Encryption + Secure Boot + casing terkunci.</li>
+            <li>Content-Security-Policy + Subresource Integrity di website.</li>
+            <li>Cabut role Editor anggota tim setelah UAS.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>SmartBin · UAS Internet of Things</span> · <a href="./">Kembali ke dashboard</a>
+  </footer>
+</body>
+</html>

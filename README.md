@@ -7,6 +7,8 @@ ke **Firebase Realtime Database**. Website membaca data itu secara real-time.
 Fitur website:
 
 - **Banyak tong sampah** dalam satu website: setiap ESP32 cukup diberi `ID_ALAT` berbeda (bagian 5)
+- **Ganti ID unit dari website** (akun admin, firmware v1.6): ID, nama, dan lokasi unit diganti dari dashboard tanpa
+  menyentuh alat (bagian 5)
 - **Daftar alat**: isi kedua bak, baterai, dan status setiap tong, plus ringkasan online / offline / perlu perhatian
 - Persen isi bak basah & kering (visual bak, jarak sensor, sisa ruang)
 - Status alat **Online / Offline** + kapan terakhir mengirim kabar
@@ -15,6 +17,8 @@ Fitur website:
 - **Riwayat & grafik** isi bak dan baterai (6 jam / 24 jam / 7 hari)
 - **Peringatan penuh** (≥ 80%, bisa diubah) dan baterai lemah (≤ 20%)
 - **Push notification**: notifikasi browser + notifikasi HP lewat aplikasi **ntfy** (tetap masuk walau website ditutup)
+- Halaman **Keamanan & edge computing** (`sistem.html`, ikon perisai): bukti langsung pengolahan di ESP32, uji akses
+  database tanpa login (harus ditolak), dan analisis ancaman (bagian 14 dan 15)
 - Mode demo dengan panel simulasi untuk presentasi, tema terang/gelap, tampilan HP, bisa dipasang ke layar utama HP
 - Tampilan dirancang sendiri sampai ke detail yang biasanya bawaan browser: scrollbar, tooltip, switch, seleksi teks
 
@@ -48,12 +52,22 @@ ESP32 tong-02 ─┼─ WiFi ──► Firebase Realtime Database ──► Webs
 > - Update website 17 Des 2026 (**belum di-deploy**): kalau satu board berganti ID lewat HP (mis. tong-01 → tong-02),
 >   ID lamanya tampil *Tidak aktif · Board dipakai sebagai SmartBin 2* (dikenali dari nomor seri yang sama), bukan
 >   alarm *Offline*. Tanpa upload ulang ESP32. Panduan deploy untuk anggota tim: **`PANDUAN-DEPLOY.md`**.
+> - Update website 17 Des 2026, lanjutan (**belum di-deploy**): halaman baru **`sistem.html`** (Keamanan & edge
+>   computing, untuk Sub-CLO 10 dan 11) + ikon perisai di dashboard; README bagian 14 (keamanan) dan 15 (edge computing).
+>   Paket untuk anggota tim: `SmartBin-IoT-untuk-teman-v2.zip` (menggantikan ZIP pertama).
+> - Update 17 Des 2026, lanjutan 2 (**belum di-deploy; firmware v1.6 belum di-upload**): **ganti ID unit dari website**.
+>   Tombol *Ganti ID unit* di kartu alat → login admin → pilih Unit 1–4 atau isi ID → unit mengambil perintah dalam
+>   ±20 detik lalu menyala lagi dengan ID baru (total ±30–60 detik), tanpa HP dan tanpa kabel. Butuh firmware **v1.6**
+>   (sekali upload lewat USB), aturan database baru, dan satu akun admin (bagian 2 dan 5). Paket untuk anggota tim:
+>   `SmartBin-IoT-untuk-teman-v3.zip` (menggantikan v2; v2 jangan di-deploy lagi).
 
 ## Isi folder
 
 | Path | Isi |
 |---|---|
 | `public/` | Website (HTML, CSS, JS). `public/js/config.js` sudah diisi untuk project `smartbin-86568` |
+| `public/sistem.html`, `public/js/sistem.js`, `public/css/sistem.css` | Halaman Keamanan & edge computing (bukti langsung + uji akses) |
+| `public/js/admin.js` | Login admin (Firebase Authentication lewat REST) dan kirim/batalkan perintah ganti ID unit |
 | `esp32/SmartBin_ESP32/config.h` | Semua setelan ESP32: ID alat, WiFi, Firebase, pin, ukuran bak, baterai |
 | `esp32/SmartBin_ESP32/smartbin_cloud.h` | Modul penghubung ESP32 ke website (tidak perlu diubah) |
 | `esp32/SmartBin_ESP32/SmartBin_ESP32.ino` | Sketch utama: pemilah dari kode tim (IR, kelembapan, servo) + pemanggilan modul |
@@ -62,7 +76,7 @@ ESP32 tong-02 ─┼─ WiFi ──► Firebase Realtime Database ──► Webs
 | `alat/server-lokal.mjs`, `jalankan-website.bat` | Menjalankan website di laptop |
 | `database.rules.json`, `firebase.json`, `.firebaserc` | Setelan Firebase (aturan database & hosting) |
 | `deploy-website.bat` | Upload ulang website + aturan database ke Firebase (klik dua kali) |
-| `PANDUAN-DEPLOY.md` | Panduan singkat untuk anggota tim: deploy website, upload ESP32, ganti ID unit lewat HP |
+| `PANDUAN-DEPLOY.md` | Panduan singkat untuk anggota tim: deploy website, upload ESP32, akun admin, ganti ID unit lewat website atau HP |
 | `pasang-aplikasi-windows.bat`, `alat/pasang-aplikasi.ps1`, `alat/smartbin.ico` | Memasang aplikasi **SmartBin** di Start Menu Windows (dicari lewat Windows + S) |
 
 ---
@@ -112,7 +126,22 @@ Firebase Console mewajibkan verifikasi 2 langkah (2SV) di akun Google):
 3. Tes dengan `node alat/simulasi-esp32.mjs --cek` (bagian 4).
 
 Aturan ini membuat **semua orang bisa membaca** data (website tidak perlu login) tetapi **hanya akun ESP32 yang bisa
-menulis**, dan hanya di tempat data alat (`/smartbin/status/<ID alat>` dan seterusnya, lihat bagian 11).
+menulis**, dan hanya di tempat data alat (`/smartbin/status/<ID alat>` dan seterusnya, lihat bagian 11). Satu-satunya
+pengecualian (v1.6): `/smartbin/perintah/<nomor seri>`, tempat **akun admin** menaruh perintah ganti ID.
+
+**Akun admin website** (untuk tombol *Ganti ID unit*, v1.6). Dibuat sekali oleh pemilik project:
+
+1. **Authentication → Users → Add user**: email admin (boleh email sendiri) dan password **kuat** (≥ 12 karakter, tidak
+   dipakai di tempat lain). Salin **User UID**-nya.
+2. **Realtime Database → Data** → arahkan kursor ke baris paling atas (akar database) → **+** → *Key* `admin`, lalu
+   **+** di dalamnya → *Key* = UID tadi, *Value* = `true`. Hasilnya `admin/<UID>: true`. Nilainya harus **boolean**
+   `true` (tanpa tanda kutip); kalau tersimpan sebagai teks, website menjelaskan cara membetulkannya.
+3. Website → kartu alat → **Ganti ID unit** → login dengan akun itu.
+
+Daftar `admin` hanya bisa diubah lewat Firebase Console: aturan database tidak memberi siapa pun izin menulis ke sana,
+jadi akun yang mendaftar sendiri tidak otomatis menjadi admin. Kalau login berhasil tetapi muncul *akun ini belum
+terdaftar sebagai admin*, dialog menampilkan UID akun itu (ada tombol salin) untuk ditambahkan di langkah 2.
+Login admin tidak disimpan: memuat ulang halaman = login lagi.
 
 > Mau membuat project baru dari nol? Urutannya: **Add project** → **Realtime Database** (Singapore, *locked mode*) →
 > **Authentication** Email/Password → daftarkan web app (ikon `</>` di Project settings) → salin `firebaseConfig` ke
@@ -190,9 +219,9 @@ yang membedakan setiap tong hanya **ID alat**-nya.
 - `ID_ALAT "auto"` di `config.h`: setiap unit baru langsung punya ID unik dari nomor seri chip (mis. `tong-3fa91c`),
   sebelum diberi ID rapi lewat HP.
 - Data `status` setiap unit memuat **nomor seri (MAC)** (`mac`) dan asal pengaturannya (`pengaturan`:
-  `hp` / `config.h`), jadi unit fisik bisa dicocokkan dengan ID-nya.
-- **Demo 4 unit dengan 1 ESP32**: ganti unit lewat mode setup (Unit 2, lalu 3, lalu 4), lalu kembali ke Unit 1 dengan
-  cara yang sama (atau *Kembalikan ke pengaturan config.h*). Setiap ID punya data sendiri (isi bak, hitungan, log,
+  `hp` / `web` / `config.h`), jadi unit fisik bisa dicocokkan dengan ID-nya.
+- **Demo 4 unit dengan 1 ESP32**: ganti unit dari website (v1.6, di bawah) atau lewat mode setup (Unit 2, lalu 3,
+  lalu 4), lalu kembali ke Unit 1 dengan cara yang sama (atau *Kembalikan ke pengaturan config.h*). Setiap ID punya data sendiri (isi bak, hitungan, log,
   grafik) dan tetap ada di Daftar alat. Unit yang board-nya sedang dipakai ID lain tampil
   *Tidak aktif · Board dipakai sebagai SmartBin N* (website mencocokkan nomor seri/MAC; ID dengan kabar terbaru = yang
   aktif), tanpa alarm atau notifikasi offline. Kalau website memilih unit sendiri (bukan diklik), tampilannya ikut
@@ -202,6 +231,34 @@ yang membedakan setiap tong hanya **ID alat**-nya.
   `JUMLAH_UNIT_CEPAT` (nilai bawaan di `smartbin_cloud.h`, boleh ditimpa di `config.h`).
 - Catatan keamanan untuk laporan: semua unit memakai satu akun Firebase (cukup untuk prototipe). Pada produk nyata,
   setiap unit sebaiknya punya kredensial sendiri supaya satu unit yang dibongkar tidak bisa menulis data unit lain.
+
+**Cara dari website (v1.6): tanpa HP, tanpa kabel**
+
+Sekali saja: upload firmware **v1.6** (bagian 8), deploy website + aturan database (`deploy-website.bat`), dan buat
+akun admin (bagian 2). Setelah itu:
+
+1. Buka website, klik unit di **Daftar alat**, lalu tombol **Ganti ID unit** di kartu alat (kanan).
+2. Login dengan akun admin.
+3. Ketuk **Unit 1 / 2 / 3 / 4** (mengisi `tong-0N`, nama dan lokasi unit itu kalau sudah pernah ada) atau isi ID, nama,
+   lokasi sendiri, lalu **Kirim ke unit**.
+4. Dialog menunjukkan 3 langkah: *Perintah tersimpan di Firebase* → *Diterima unit* (unit mengecek tiap 20 detik) →
+   *Unit menyala lagi sebagai tong-0N*. Biasanya selesai dalam 30–60 detik, lalu dashboard ikut pindah ke ID baru.
+
+- Cara kerja: website menulis `perintah/<nomor seri>` = `{ id, nama, lokasi, t }` (bagian 11). ESP32 membaca alamat
+  itu tiap 20 detik (`INTERVAL_PERINTAH_MS`); kalau ada perintah, ID dicek ulang, identitas baru disimpan di flash
+  (sama seperti setup HP, `pengaturan` = `web`), perintah dihapus sebagai tanda diterima, lalu ESP32 mulai ulang.
+- Unit tidak mulai ulang saat nampan sedang memilah atau masih ada sampah/hitungan yang belum terkirim; perintah
+  menunggu sebentar. Perintah untuk unit yang **offline** menunggu sampai unit online lagi, dan bisa dibatalkan.
+- Website menolak ID yang sedang dipakai unit lain yang online, dan memberi tahu kalau ID itu pernah dipakai (hitungan
+  dan riwayatnya dilanjutkan). Kembali ke ID lama = datanya dilanjutkan.
+- **WiFi tidak bisa diganti dari website** (sengaja: salah ketik password WiFi = unit hilang dari internet dan perintah
+  berikutnya tidak bisa sampai). Ganti WiFi tetap lewat mode setup HP atau `upload-esp32.bat --wifi`.
+- Unit yang masih v1.5 tidak bisa menerima perintah; dialog menjelaskannya (status v1.6 membawa `"ganti_id": true`).
+- Biaya: setiap cek membuka koneksi HTTPS baru (±5 KB termasuk jabat tangan TLS), 3× per menit = ±0,9 MB per jam per
+  unit, atau ±0,65 GB per bulan kalau menyala 24 jam. Untuk unit yang menyala terus, perlambat dengan
+  `#define INTERVAL_PERINTAH_MS 60000UL` di `config.h` (1× per menit), atau `0` untuk mematikan fitur ini.
+- Coba tanpa alat: <https://smartbin-86568.web.app/?demo=1> → *Ganti ID unit* (di mode demo email/password apa saja
+  diterima, dan unit demo pindah ID dalam ±15 detik).
 
 **Cara lama (tanpa HP)**
 
@@ -292,13 +349,15 @@ Pesan Serial Monitor yang diharapkan:
 
 ```
 Tong Sampah Pintar siap.
-[SmartBin] v1.3 mulai sebagai alat "tong-01" - SmartBin 1, menyambung ke WiFi "..."...
+[SmartBin] v1.6 mulai sebagai alat "tong-01" - SmartBin 1 (nomor seri A4:CF:12:3F:A9:1C), menyambung ke WiFi "..."...
 [SmartBin] WiFi terhubung, IP 192.168.1.20, sinyal -61 dBm
 [SmartBin] Login Firebase berhasil
 [SmartBin] Total tercatat: 0 basah, 0 kering
 [Kepenuhan] basah=12% kering=40% (-1 = sensor error) | IR: kosong | dipilah sejak menyala: 0 basah, 0 kering
 [Sortir] raw=1830 kelembapan=69% -> BASAH          (saat sampah masuk)
 [SmartBin] Sampah basah tercatat di website
+[SmartBin] Perintah dari website: ganti ID "tong-01" menjadi "tong-02"     (v1.6, saat admin mengganti ID)
+[SmartBin] Mulai ulang memakai ID baru...
 ```
 
 **Kode pemilah lain** (bukan `SmartBin_ESP32.ino`) cukup ditambah **3 baris** (salin `config.h` dan `smartbin_cloud.h`
@@ -372,15 +431,17 @@ Notifikasi ntfy tidak punya batasan ini.
         "kering": { "persen": 70, "jarak_cm": 14, "kosong_cm": 28, "penuh_cm": 8, "ping": { "ok": 7, "tanpa_gema": 0, "diam": 0, "buang": 0 } },
         "baterai": { "dipakai": true, "persen": 82, "volt": 7.91 },
         "rssi": -61, "ip": "192.168.1.20", "uptime_s": 5230,
-        "batas_penuh": 80, "batas_baterai": 20, "interval_s": 30, "versi": "1.5",
+        "batas_penuh": 80, "batas_baterai": 20, "interval_s": 30, "versi": "1.6", "ganti_id": true,
         "updated_at": 1764770000000
       },
       "tong-02": { "…": "alat kedua, bentuknya sama" }
     },
     "hitung":  { "tong-01": { "basah": 125, "kering": 98 } },
     "sampah":  { "tong-01": { "e3fa91c0d-17": { "jenis": "basah", "t": 1764769990000, "lembap": 69 } } },
-    "riwayat": { "tong-01": { "-Nx…": { "t": 1764769800000, "basah": 45, "kering": 70, "baterai": 82 } } }
-  }
+    "riwayat": { "tong-01": { "-Nx…": { "t": 1764769800000, "basah": 45, "kering": 70, "baterai": 82 } } },
+    "perintah": { "a4cf123fa91c": { "id": "tong-02", "nama": "SmartBin Kantin", "lokasi": "Kantin lantai 1", "t": 1764770100000 } }
+  },
+  "admin": { "<UID akun admin>": true }
 }
 ```
 
@@ -399,6 +460,15 @@ Notifikasi ntfy tidak punya batasan ini.
 - Semua `t`/`updated_at` adalah waktu server Firebase (milidetik), jadi jam ESP32 tidak perlu disetel.
 - Aturan database (`database.rules.json`): baca untuk semua orang; tulis hanya untuk akun ESP32, hanya di
   `/smartbin/<status|hitung|sampah|riwayat>/<ID alat>`, dan ID-nya harus sesuai aturan ID (bagian 5).
+- `perintah/<nomor seri>` (v1.6) = perintah ganti ID dari website; nomor seri = MAC tanpa titik dua, huruf kecil
+  (`A4:CF:12:3F:A9:1C` → `a4cf123fa91c`). Hanya **akun admin** yang boleh menulisnya; aturan memeriksa isinya: `id`
+  wajib (huruf kecil, angka, minus, ≤ 32), `nama` ≤ 40 dan `lokasi` ≤ 60 karakter (boleh tidak ada = dikosongkan),
+  `t` wajib waktu server, tidak boleh ada kunci lain. Akun ESP32 hanya boleh **menghapusnya** (tanda perintah diterima).
+  Bisa dibaca publik, jadi dashboard bisa menampilkan *menunggu ganti ke …* pada kartu unit.
+- `admin/<UID>: true` = daftar akun admin, di luar `/smartbin`. Hanya bisa diubah lewat Firebase Console; setiap akun
+  hanya bisa membaca statusnya sendiri (website memakainya untuk memeriksa login admin).
+- `status` v1.6 membawa `"ganti_id": true` (unit bisa menerima perintah) dan `pengaturan` `"web"` kalau
+  identitasnya terakhir diatur dari website.
 
 ## 12. Kalau ada masalah
 
@@ -431,9 +501,14 @@ Notifikasi ntfy tidak punya batasan ini.
 | Baterai 0% atau angka aneh | Pin baterai bukan ADC1, GND baterai tidak tersambung, atau nilai R1/R2 di `config.h` tidak sesuai |
 | Status alat offline padahal menyala | ESP32 kehilangan WiFi/internet. Lihat Serial Monitor |
 | Notifikasi HP tidak masuk | Topik di aplikasi ntfy beda dengan `NTFY_TOPIK`; coba tombol *Kirim tes ke HP* di dialog lonceng |
+| *Ganti ID unit*: "masih memakai SmartBin v1.5" | Firmware unit belum v1.6: upload sekali lewat USB (bagian 8). Sementara itu ganti ID lewat mode setup HP |
+| Login admin: "Aturan database di Firebase belum versi terbaru" | `database.rules.json` v1.6 belum di-deploy: klik dua kali `deploy-website.bat` |
+| Login admin: "akun ini belum terdaftar sebagai admin" | Tambahkan `admin/<UID>: true` (boolean) di Realtime Database → Data (bagian 2); UID-nya tampil di dialog |
+| Login admin: "Terlalu banyak percobaan masuk" | Firebase memblokir sementara setelah banyak password salah. Tunggu beberapa menit |
+| Ganti ID berhenti di *Diterima unit* | Unit offline, atau sedang memilah / mengirim antrean. Perintah tetap menunggu dan dijalankan saat unit siap; dialog boleh ditutup. Tidak jadi: *Batalkan perintah* |
+| Dialog: "Fitur ganti ID dari website dimatikan" | Ada `#define INTERVAL_PERINTAH_MS 0` di `config.h`: hapus baris itu lalu upload ulang |
 
-Catatan keamanan untuk laporan: koneksi HTTPS ESP32 memakai `setInsecure()` (enkripsi aktif, tetapi sertifikat
-server tidak diverifikasi). Untuk produk nyata, tambahkan sertifikat root Google dengan `tls.setCACert(...)`.
+Analisis keamanan lengkap (ancaman, kerentanan, dampak, langkah pengamanan) ada di **bagian 14**.
 
 ## 13. Tanya jawab: MQTT dan LoRa
 
@@ -448,3 +523,123 @@ EMQX), tetapi data tetap perlu disimpan di database supaya riwayat dan grafik te
 tong berada jauh dari WiFi (jarak sampai beberapa kilometer, mis. TPS di luar gedung). Syaratnya: modul LoRa (mis.
 SX1276) di setiap tong dan satu *gateway* yang tersambung ke internet. Data LoRa kecil dan lambat, tapi cukup untuk persen
 isi dan baterai. Ini bisa ditulis sebagai rencana pengembangan di laporan.
+
+## 14. Keamanan sistem (untuk laporan, Sub-CLO 10)
+
+Versi tampilan web ada di **<https://smartbin-86568.web.app/sistem.html>** (ikon perisai di dashboard), lengkap dengan
+tombol uji "tulis tanpa login" dan "perintah ganti ID tanpa login" yang hasilnya harus *ditolak*.
+
+**Siapa boleh apa**
+
+| Pihak | Baca data | Tulis data | Ubah setelan project |
+|---|---|---|---|
+| Siapa saja (website publik) | Boleh. Sengaja: isi bak dan log sampah bukan data rahasia | Tidak | Tidak |
+| ESP32 (akun khusus, UID-nya tertulis di aturan) | Boleh | Hanya `status`, `hitung`, `sampah`, `riwayat`, dengan ID alat yang sah; `perintah` hanya boleh dihapus (tanda diterima) | Tidak |
+| Admin (akun yang ditandai `admin/<UID>: true` oleh pemilik project, v1.6) | Boleh | Hanya `perintah/<nomor seri>`: ganti ID, nama, lokasi, isinya divalidasi. Tidak bisa menulis data alat atau menambah admin | Tidak |
+| Akun lain yang berhasil login (pendaftaran akun masih terbuka) | Boleh | Tidak: login saja tidak cukup, harus ditandai admin | Tidak |
+| Pemilik project + anggota tim (role Editor) | Boleh | Lewat Firebase Console | Boleh |
+
+Sumber: `database.rules.json` baris 9 (`.read: true`), baris 23 (`.write` data alat hanya UID ESP32; jenis data dan pola
+ID dibatasi), baris 12–18 (`perintah`: tulis hanya admin, isi divalidasi; ESP32 hanya boleh menghapus), dan baris 5
+(status admin hanya bisa dibaca akun itu sendiri; tidak ada aturan tulis untuk `admin`, jadi hanya Console yang bisa
+mengubahnya).
+
+**Ancaman, kerentanan, dan dampak**
+
+| # | Ancaman | Kerentanan di SmartBin | Dampak | Kemungkinan | Status | Langkah pengamanan |
+|---|---|---|---|---|---|---|
+| 1 | Penyadapan / *man-in-the-middle* di WiFi | HTTPS dari ESP32 memakai `setInsecure()`, sertifikat server tidak dicek (`smartbin_cloud.h:465`, `:789`). Password akun ESP32 dikirim saat login (`:599`), token di URL `?auth=` (`:624`) | Penyerang di jaringan yang sama mencuri akun ESP32, lalu memalsukan atau menghapus data semua unit | Rendah–sedang (harus satu jaringan) | Belum | `tls.setCACert()` dengan root CA Google (GTS Root R1/R4) dan ISRG Root X1 (ntfy.sh); hotspot WPA2 berpassword kuat dan tidak dibagi |
+| 2 | Data palsu / sabotase database | Database bisa diakses siapa pun yang tahu URL-nya | Isi bak, log, dan grafik palsu; data terhapus | Tinggi kalau aturan terbuka | **Sudah**: data alat hanya ditulis UID ESP32, jalur dan ID dibatasi (`database.rules.json:23`); perintah ganti ID hanya dari admin (`:12-18`). Terbukti: tulis dan perintah tanpa login ditolak (`sistem.html`, `alat/simulasi-esp32.mjs`) | Tambah `.validate` (jenis hanya `basah`/`kering`, persen 0–100, batas panjang teks) |
+| 3 | Kredensial bocor dari alat atau file proyek | Password WiFi dan akun ESP32 tersimpan polos di `config.h:19,30` dan di flash ESP32 (tanpa Flash Encryption); satu akun dipakai semua unit | Siapa pun yang memegang alat atau file bisa meniru semua unit | Sedang (alat di tempat umum, file dibagikan) | Sebagian: paket kode untuk tim dibuat tanpa password | Casing terkunci; Flash Encryption + Secure Boot; satu akun per unit; `config.h` tidak diunggah ke mana pun |
+| 4 | Notifikasi palsu (*spoofing* ntfy) | Topik ntfy ada di `public/js/config.js:27` yang publik, dan ntfy.sh dipakai tanpa token (`smartbin_cloud.h:785-798`) | Peringatan "PENUH" palsu atau link phishing ke petugas; lama-lama petugas mengabaikan notifikasi | Sedang | Belum | Topik acak baru yang hanya ada di alat dan HP petugas; token akses ntfy atau server ntfy sendiri |
+| 5 | Unit diambil alih lewat mode setup | Siapa pun yang menahan BOOT 3 detik bisa masuk WiFi setup berpassword bawaan `smartbin` (`smartbin_cloud.h:69`) dan mengganti ID/WiFi | Unit melapor dengan ID lain atau tersambung ke WiFi penyerang | Rendah (perlu akses fisik) | Sebagian: mode setup berhenti sendiri setelah 10 menit (`:72`), pemilah tetap jalan | Tombol BOOT di dalam casing; password setup unik per unit |
+| 6 | Injeksi skrip (XSS) lewat data | Nama dan lokasi alat berasal dari database lalu ditampilkan di website | Skrip asing berjalan di browser pengunjung | Rendah | **Sudah**: teks di-escape (`public/js/app.js:14`) atau diisi lewat `textContent`; ID alat disaring (`smartbin_cloud.h:180`) dan teks JSON di-escape (`:194`) di firmware; ID/nama/lokasi dari perintah website dicek dan dibersihkan lagi (`:1304-1313`) | Header *Content-Security-Policy* di `firebase.json`; *Subresource Integrity* untuk Chart.js |
+| 7 | Gangguan ketersediaan (sinyal, kuota, sensor ditutup) | Hotspot mati atau diganggu; baca publik bisa menghabiskan kuota gratis Spark; sensor bisa ditutup tangan | Website *Offline*, data terlambat, peringatan palsu | Sedang | Sebagian: pemilah jalan tanpa internet, antrean 20 sampah (`smartbin_cloud.h:1494`), notifikasi baru dikirim setelah 2 bacaan berturut-turut (`:827-832`), diagnosa `ping` | Firebase App Check / batas kuota, WiFi cadangan, antrean disimpan di flash |
+| 8 | Password admin bocor (ganti ID dari website, v1.6) | Ganti ID hanya dilindungi email + password admin; pendaftaran akun Firebase masih terbuka | Penyerang bisa mengganti ID, nama, atau lokasi unit sehingga data antarunit tercampur. Tidak bisa mengubah WiFi, data sampah, atau menambah admin | Rendah (admin sedikit, password kuat) | Sebagian: akun harus ditandai `admin/<UID>` lewat Console (`database.rules.json:3-7`, tanpa aturan tulis); isi perintah divalidasi (`:12-18`) dan dicek lagi di ESP32 (`smartbin_cloud.h:1311`); unit tidak mulai ulang saat memilah atau masih ada antrean (`:1291`); sesi admin hanya di memori tab (`public/js/admin.js:34`); Firebase memblokir sementara login yang berulang kali salah | Matikan pendaftaran publik; sedikit admin dengan password kuat; App Check; catat riwayat perintah (siapa, kapan, ID apa) |
+
+**Langkah pengamanan yang sudah diterapkan**
+
+1. **Aturan database**: hanya akun ESP32 yang boleh menulis data alat, jenis data dan ID alat dibatasi (`database.rules.json:23`).
+2. **Akun khusus perangkat**: email `@example.com` (tidak bisa diambil alih lewat "lupa password"). Token login hanya di RAM,
+   diperbarui 5 menit sebelum habis (`smartbin_cloud.h:612`), dan dibuang kalau ditolak (HTTP 401).
+3. **Website aman dari XSS**: semua teks dari database di-escape (`public/js/app.js:14`).
+4. **Enkripsi jalur**: HTTPS/TLS dari ESP32 ke Firebase dan ntfy, WSS antara website dan Firebase.
+5. **Ketersediaan**: pemilah tidak bergantung internet, antrean offline, kiriman ulang tidak dobel (kunci unik per sampah).
+6. **Akses tim tanpa berbagi password**: anggota tim deploy dengan akun Google sendiri (role Editor), dan paket kode
+   yang dibagikan tidak berisi password.
+7. **Ganti ID dari website hanya untuk admin** (v1.6): akun harus ditandai pemilik project, isi perintah divalidasi aturan
+   database (`database.rules.json:12-18`) dan dicek lagi di ESP32 (`smartbin_cloud.h:1311`); WiFi sengaja tidak bisa
+   diubah dari website.
+
+**Usulan berikutnya (urut prioritas)**: (1) `setCACert` untuk menutup MITM; (2) matikan pendaftaran publik di Firebase
+Auth (*Authentication → Settings → User actions*); (3) `.validate` di aturan database; (4) topik ntfy baru + token;
+(5) satu akun per unit; (6) Flash Encryption + Secure Boot + casing terkunci; (7) CSP + SRI di website; (8) cabut role
+Editor anggota tim setelah UAS; (9) catat riwayat perintah admin (siapa, kapan, ID apa).
+
+## 15. Edge computing (untuk laporan, Sub-CLO 11)
+
+**Konsep.** *Edge computing* berarti data diolah di dekat sumbernya (di perangkat atau *gateway*), bukan seluruhnya
+dikirim mentah ke cloud. Cloud tetap dipakai untuk hal yang memang perlu terpusat: menyimpan, menggabungkan banyak alat,
+dan menampilkan ke mana saja. Di SmartBin, *edge* = ESP32 di dalam tong sampah. Versi web dengan angka langsung dari alat:
+**<https://smartbin-86568.web.app/sistem.html>**.
+
+```
+Sensor (HC-SR04 ×2, kelembapan, IR) ──► ESP32 = EDGE ─────────────────► Firebase = CLOUD ──► Website
+  ±280 ping ultrasonik/menit            saring, putuskan, antrekan        simpan, atur akses     tampilkan
+  + IR dicek tiap 20 ms (±3.000/menit)  ±2,2 pesan/menit yang keluar
+                                        + 3 cek perintah/menit (v1.6, hanya membaca)
+```
+
+**Pembagian tugas**
+
+| Tugas | ESP32 (edge) | Firebase (cloud) | Website |
+|---|---|---|---|
+| Pilah basah/kering | Rata-rata 8 bacaan ADC → % kelembapan → ≥ 40% = basah → servo (`SmartBin_ESP32.ino:58,83,104`) | – | Menampilkan hasil + kelembapan |
+| Isi bak | 7 ping per bak tiap 3 detik, buang pantulan mustahil, median, lalu median 3 siklus → persen (`smartbin_cloud.h:85,349,380,403`) | Menyimpan persen | Gambar bak, grafik |
+| Deteksi sampah masuk | IR + konfirmasi 50 ms, IR harus kosong ≥ 0,3 detik dulu (`SmartBin_ESP32.ino:65,138`) | – | – |
+| Bak penuh | ≥ 80% dua kali berturut-turut → kirim ntfy; aktif lagi setelah < 65% (`smartbin_cloud.h:827-833`) | – | Notifikasi browser |
+| Kapan mengirim | Status hanya kalau berubah ≥ 2% atau tiap 30 detik; riwayat tiap 5 menit atau saat berubah ≥ 5% (`:1410`, `:1424-1426`) | – | – |
+| Internet putus | Antrean 20 sampah, jam asli dari NTP (`:1494`, `:634-647`) | – | Online/Offline (85 detik) |
+| Ganti ID dari website (v1.6) | Cek `perintah/<nomor seri>` tiap 20 detik, ID dicek ulang, disimpan ke flash hanya saat aman (tidak memilah, antrean kosong), lalu mulai ulang (`:80`, `:1291`, `:1296`) | Menyimpan perintah; aturan: hanya admin | Login admin, kirim, pantau sampai unit menyala lagi |
+| Simpan, riwayat, hak akses | – | Database, aturan, hosting | – |
+
+**Keunggulan dibanding pengolahan di cloud**
+
+| Aspek | Diolah di ESP32 (sekarang) | Kalau diolah di cloud |
+|---|---|---|
+| Kecepatan | Keputusan dihitung < 1 ms setelah sensor dibaca; servo bergerak ±1 detik setelah sampah terdeteksi (0,8 detik di antaranya menunggu sampah diam) | Tambah 1 request HTTPS pulang-pergi per sampah (perkiraan 1–3 detik lewat hotspot; batas di kode 8–10 detik) |
+| Internet putus | Pemilah tetap jalan; data menyusul dengan jam asli | Pemilah berhenti total |
+| Jumlah data | ±2,2 pesan per menit (status + riwayat), ditambah 3 cek perintah ganti ID yang hanya membaca (v1.6) | ±280 ping ultrasonik per menit kalau data mentah dikirim (±127× lebih banyak), belum termasuk ±3.000 cek IR; kuota gratis cepat habis |
+| Privasi | Yang keluar hanya hasil: persen, jenis, kelembapan | Semua data mentah keluar ke internet (dan database bisa dibaca publik) |
+| Kualitas data | Bacaan mustahil dibuang sebelum dikirim (lebih dekat dari 2 cm, atau lebih jauh dari dasar bak + 8 cm), dan pengukuran dibatalkan selama nampan bergerak | Database terisi data kotor yang harus dibersihkan di server |
+
+Hitungan: 7 ping × 2 bak × 20 siklus per menit (`INTERVAL_UKUR_MS` 3 detik) = 280 ping; yang dikirim 60/30 = 2 status
++ 1/5 riwayat = 2,2 pesan per menit, jadi **±99% lebih sedikit**. Sejak v1.6 ada 3 cek perintah per menit (GET kecil,
+balasannya `null` kalau tidak ada perintah); totalnya ±5,2 request per menit, tetap **±98% lebih sedikit** dari 280. Sensor IR (dicek tiap 20 ms) dan sensor kelembapan
+(8 bacaan per sampah) sama sekali tidak dikirim mentah; yang keluar hanya hasilnya: "ada sampah, jenisnya basah, 79%".
+
+**Kelemahan (analisis kritis)**
+
+- Logika di alat sulit diubah: mengganti ambang 40% atau ukuran bak perlu upload ulang lewat USB, karena belum ada OTA.
+  Logika di cloud cukup di-deploy sekali. Sejak v1.6 hanya ID, nama, dan lokasi yang bisa diganti dari website.
+- Sumber daya terbatas: RAM 320 KB (14% terpakai statis), flash 75% terpakai (v1.6). Tidak cukup untuk klasifikasi kamera/AI.
+- Cek perintah ganti ID (v1.6) membuka koneksi HTTPS baru tiap 20 detik: ±5 KB per cek, ±0,65 GB per bulan kalau unit
+  menyala 24 jam. Bisa diperlambat lewat `INTERVAL_PERINTAH_MS`. Cara yang lebih hemat (koneksi tetap / *streaming*)
+  butuh RAM ±40 KB lagi dan belum diuji di alat.
+- Kalibrasi per unit (sensor kelembapan, tinggi bak), dan setiap unit harus diperbarui satu per satu.
+- Antrean hanya di RAM: hilang kalau listrik mati saat offline, maksimal 20 sampah; titik grafik selama offline tidak
+  diantrekan.
+- Jam asli sampah yang tertunda hanya benar kalau NTP sudah pernah tersinkron sejak alat menyala.
+- *Debugging* lebih sulit; diatasi dengan diagnosa `ping` yang ikut dikirim ke cloud.
+
+Kesimpulan: SmartBin memakai arsitektur **hybrid**. Keputusan cepat dan penyaringan data dilakukan di edge, sedangkan
+penyimpanan, gabungan banyak unit, grafik, dan akses dari mana saja dilakukan di cloud.
+
+**Demo saat UAS (±5 menit)**
+
+1. Buka `sistem.html`. Bagian *Bukti langsung dari alat* menunjukkan 7 ping → 1 angka, dan keputusan basah/kering
+   beserta kelembapannya.
+2. Matikan hotspot HP. Setelah ±85 detik website menulis *Offline*.
+3. Masukkan 2 sampah (1 basah, 1 kering). Servo tetap memilah karena keputusan dibuat di ESP32. Catat jamnya.
+4. Nyalakan lagi hotspot. Dalam ±30 detik alat Online, dan kedua sampah muncul di log dengan **jam aslinya**, bukan jam
+   terkirim (syarat: alat sempat online sejak menyala, supaya jam NTP sudah tersinkron).

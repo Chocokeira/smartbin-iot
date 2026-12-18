@@ -68,6 +68,7 @@ const S = {
   hariIni: [],
   riwayat: [],
   koneksi: null,
+  perintah: {},          // { seri: perintah ganti ID dari admin yang belum diambil unit } (firmware v1.6)
   tungguSejak: 0,        // > 0: sejak saat ini menunggu status segar (lihat mulaiTunggu)
   tungguSnapshot: false, // true: snapshot status berikutnya pasti dari server dan mengakhiri penantian
   galat: {},
@@ -113,6 +114,10 @@ const POLA_MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i;
 function seriDari(st) {
   return typeof st?.mac === "string" && POLA_MAC.test(st.mac) ? st.mac.toUpperCase() : "";
 }
+// Alamat perintah ganti ID untuk satu board: nomor seri tanpa ":" dan huruf kecil (sama dengan firmware v1.6).
+const kunciSeri = (st) => seriDari(st).replace(/:/g, "").toLowerCase();
+// Perintah ganti ID yang masih menunggu untuk board ini, atau null.
+const perintahUntuk = (st) => S.perintah[kunciSeri(st)] || null;
 
 // Satu board bisa berganti ID lewat mode setup HP (mis. tong-01 -> tong-02, lalu kembali ke tong-01).
 // Board yang sama tidak mungkin aktif di dua ID, jadi kalau ada ID lain dengan nomor seri sama yang
@@ -234,6 +239,17 @@ function saringAlat(v) {
   return hasil;
 }
 
+// Perintah ganti ID yang sah: { "<12 hex>": { id, t, nama?, lokasi? } }
+function saringPerintah(v) {
+  const hasil = {};
+  if (v && typeof v === "object") {
+    for (const [seri, p] of Object.entries(v)) {
+      if (/^[0-9a-f]{12}$/.test(seri) && p && typeof p.id === "string" && POLA_ID.test(p.id) && angka(p.t)) hasil[seri] = p;
+    }
+  }
+  return hasil;
+}
+
 function hrefAlat(id) {
   const p = new URLSearchParams(location.search);
   p.set("alat", id);
@@ -318,11 +334,19 @@ function sinyal(rssi) {
   return { bar: 1, teks: "Lemah" };
 }
 
+// versi firmware "1.6" >= maj.min ? (dibandingkan per angka, jadi "1.10" > "1.6")
+function versiMinimal(v, maj, min) {
+  const m = /^(\d+)\.(\d+)/.exec(typeof v === "string" ? v : "");
+  return !!m && (Number(m[1]) > maj || (Number(m[1]) === maj && Number(m[2]) >= min));
+}
+
 function teksVersi(v) {
   if (v === "demo") return "Demo (simulasi browser)";
   if (v === "simulator") return "Simulator (laptop)";
   return typeof v === "string" && v ? `SmartBin v${teksPendek(v, 16)}` : "—";
 }
+
+const LABEL_ATUR = { hp: "Lewat HP (mode setup)", web: "Dari website (admin)", "config.h": "Bawaan firmware (config.h)" };
 
 function renderPerangkat() {
   const k = keadaanAlat();
@@ -380,9 +404,18 @@ function renderPerangkat() {
   const seri = seriDari(st);
   $("#baris-seri").hidden = !seri;
   $("#alat-seri").textContent = seri || "—";
-  const atur = st.pengaturan === "hp" ? "Lewat HP (mode setup)" : st.pengaturan === "config.h" ? "Bawaan firmware (config.h)" : "";
+  const atur = typeof st.pengaturan === "string" && punya(LABEL_ATUR, st.pengaturan) ? LABEL_ATUR[st.pengaturan] : "";
   $("#baris-atur").hidden = !atur;
   $("#alat-atur").textContent = atur || "—";
+  // perintah ganti ID dari admin yang belum diambil unit (firmware v1.6)
+  const p = k !== "dipindah" ? perintahUntuk(st) : null;
+  $("#baris-perintah").hidden = !p;
+  // ID dibungkus supaya tidak terpotong di tanda minus ("tong-" / "07")
+  // (satu <span> pembungkus: dd di daftar ini flex, jadi teks lepas akan jadi kolom terpisah)
+  const htmlPerintah = !p ? "—" : p.id === S.alat ? "Ubah nama/lokasi · menunggu unit"
+    : `<span>Ganti ke <span class="id-utuh">${esc(p.id)}</span> · menunggu unit</span>`;
+  if ($("#alat-perintah").innerHTML !== htmlPerintah) $("#alat-perintah").innerHTML = htmlPerintah;
+  $("#btn-ganti-id").disabled = !S.status;
 
   const server = $("#alat-server");
   if (MODE_DEMO) { server.textContent = "Mode demo (simulasi)"; server.dataset.ok = "demo"; }
@@ -398,6 +431,11 @@ let susunanArmada = null;
 const isiArmada = new Map();
 
 function keteranganAlat(st, k, id) {
+  const p = k !== "dipindah" ? perintahUntuk(st) : null;
+  if (p) {
+    const ke = p.id === id ? "ubah nama/lokasi" : `ganti ke ${p.id}`;
+    return k === "online" ? { teks: `Menunggu: ${ke}`, tipe: "info" } : { teks: `${LABEL_KEADAAN[k]} · menunggu ${ke}`, tipe: "waspada" };
+  }
   if (k === "dipindah") {
     const baru = idPengganti(id, st);
     return { teks: baru ? `Board dipakai sebagai ${namaPengganti(id, baru)}` : LABEL_KEADAAN[k], tipe: "info" };
@@ -551,10 +589,15 @@ function renderPeringatan() {
   if (k === "dipindah") {
     const baru = idPengganti(S.alat, S.status);
     const nb = namaPengganti(S.alat, baru);
+    const stBaru = S.semua[baru] || {};
+    const lewat = stBaru.pengaturan === "web" ? "dari website (admin)" : stBaru.pengaturan === "hp" ? "lewat mode setup HP" : "lewat mode setup HP atau website";
+    const kembali = stBaru.ganti_id === true
+      ? "pakai tombol Ganti ID unit (admin), atau tahan tombol BOOT 3 detik lalu pilih unit ini lagi di HP"
+      : "tahan tombol BOOT 3 detik lalu pilih unit ini lagi di HP";
     daftar.push(["info", `${namaAlat(S.alat)} sedang tidak dipakai`,
-      `Board-nya (nomor seri ${seriDari(S.status)}) sekarang dipakai sebagai ${nb} (${baru}), diganti lewat mode setup HP. `
+      `Board-nya (nomor seri ${seriDari(S.status)}) sekarang dipakai sebagai ${nb} (${baru}), diganti ${lewat}. `
       + `Angka di bawah adalah data terakhir ${S.alat} (${kapanKabar(S.status.updated_at)}). `
-      + `Untuk kembali, tahan tombol BOOT 3 detik lalu pilih unit ini lagi di HP.`,
+      + `Untuk kembali, ${kembali}.`,
       { href: hrefAlat(baru), teks: `Buka ${nb}`, alat: baru }]);
   }
   if (k === "offline") {
@@ -1084,6 +1127,369 @@ function pasangDemo() {
   segarTombolDemo();
 }
 
+// ------------------------------------------------------------------ ganti ID unit (admin, firmware v1.6)
+// Admin menulis perintah ke /<akar>/perintah/<seri> (admin.js, lewat REST). Unit mengeceknya tiap 20 detik,
+// menyimpan identitas baru di flash, menghapus perintahnya, lalu mulai ulang. Website hanya mengikuti
+// tanda-tandanya dari data publik: perintah hilang = diterima unit; status ID baru dengan nomor seri sama
+// dan uptime yang dimulai setelah perintah dikirim = selesai.
+let adminApi = null;
+const G = { id: null, seri: "", tahap: "", proses: null };
+const BATAS_TUNGGU_MS = 2 * MENIT;
+const fokusOtomatis = matchMedia("(pointer: fine)").matches; // di HP: jangan langsung membuka keyboard
+
+async function ambilAdmin() {
+  if (!adminApi) adminApi = MODE_DEMO ? sumber.admin : (await import("./admin.js")).buatAdminFirebase(CONFIG);
+  return adminApi;
+}
+
+function tampilPesan(el, tipe, html) {
+  el.dataset.tipe = tipe;
+  el.innerHTML = html;
+  el.hidden = false;
+}
+
+function tampilTahap(nama) {
+  G.tahap = nama;
+  for (const el of $$("#dlg-ganti .ganti-tahap")) el.hidden = el.id !== `ganti-${nama}`;
+}
+
+const lamaTunggu = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+function renderUnitGanti() {
+  const st = G.id ? S.semua[G.id] : null;
+  const el = $("#ganti-unit");
+  el.hidden = !st;
+  if (!st) return;
+  const seri = seriDari(st);
+  const k = keadaanDari(st, G.id);
+  const html = `<b>${esc(namaAlat(G.id, st))}</b><small>ID sekarang ${esc(G.id)}${seri ? ` · nomor seri ${esc(seri)}` : ""} · ${esc(LABEL_KEADAAN[k])}</small>`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
+function bukaGanti() {
+  const dlg = $("#dlg-ganti");
+  // perintah berlaku untuk board-nya, jadi yang dipakai adalah ID tempat board itu aktif sekarang
+  G.id = S.alat ? idPengganti(S.alat) || S.alat : null;
+  const st = G.id ? S.semua[G.id] : null;
+  G.seri = kunciSeri(st);
+  renderUnitGanti();
+  const alasan = (teks) => {
+    $("#ganti-alasan").textContent = teks;
+    tampilTahap("tidak-bisa");
+  };
+  if (G.proses && G.proses.seri === G.seri) {
+    tampilTahap("proses");
+    renderProses();
+  } else if (!st) {
+    alasan("Pilih unit yang sudah pernah mengirim data.");
+  } else if (!G.seri) {
+    alasan(`Nomor seri unit ${G.id} tidak diketahui (firmware sebelum v1.5 atau data simulator), jadi perintah tidak bisa dialamatkan ke unit ini. ID-nya hanya bisa diganti lewat config.h.`);
+  } else if (st.ganti_id !== true && versiMinimal(st.versi, 1, 6)) {
+    alasan(`Fitur ganti ID dari website dimatikan di firmware unit ${G.id} (INTERVAL_PERINTAH_MS 0 di config.h). Hapus baris itu lalu upload ulang, atau ganti ID lewat mode setup HP (tahan tombol BOOT 3 detik).`);
+  } else if (st.ganti_id !== true) {
+    alasan(`Unit ${G.id} masih memakai ${teksVersi(st.versi)} yang belum bisa menerima perintah dari website. Upload firmware v1.6 sekali lewat USB; setelah unit online lagi, tombol ini bisa dipakai. Sementara itu, ID bisa diganti lewat mode setup HP (tahan tombol BOOT 3 detik).`);
+  } else if (!adminApi?.email) {
+    tampilTahap("masuk");
+    siapkanMasuk();
+  } else {
+    tampilTahap("isi");
+    siapkanIsi();
+  }
+  if (!dlg.open) dlg.showModal();
+  if (fokusOtomatis) {
+    if (G.tahap === "masuk") ($("#admin-email").value ? $("#admin-sandi") : $("#admin-email")).focus();
+    else if (G.tahap === "isi") $("#ganti-id").focus();
+  }
+}
+
+function siapkanMasuk() {
+  $("#masuk-pesan").hidden = true;
+  if (MODE_DEMO) $("#masuk-ket").textContent = "Mode demo: email dan password apa saja diterima. Di website asli hanya akun admin yang dibuat pemilik proyek di Firebase Console.";
+}
+
+async function kirimMasuk(e) {
+  e.preventDefault();
+  const email = $("#admin-email").value.trim();
+  const sandi = $("#admin-sandi").value;
+  const el = $("#masuk-pesan");
+  $("#admin-email").setAttribute("aria-invalid", String(!email));
+  $("#admin-sandi").setAttribute("aria-invalid", String(!sandi));
+  if (!email || !sandi) {
+    tampilPesan(el, "galat", "Isi email dan password akun admin.");
+    return;
+  }
+  const b = $("#btn-masuk");
+  b.disabled = true;
+  b.textContent = "Memeriksa…";
+  try {
+    const api = await ambilAdmin();
+    await api.masuk(email, sandi);
+    $("#admin-sandi").value = "";
+    el.hidden = true;
+    toast("Masuk sebagai admin.");
+    tampilTahap("isi");
+    siapkanIsi();
+    if (fokusOtomatis) $("#ganti-id").focus();
+  } catch (err) {
+    let html = `<p>${esc(err?.message || err)}</p>`;
+    if (err?.uid) {
+      html += `<p>UID akun ini: <code>${esc(err.uid)}</code><button type="button" class="mini" data-salin="${esc(err.uid)}" aria-label="Salin UID" data-tip="Salin"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></p>`
+        + `<p>Pemilik proyek perlu menambahkan <code>admin/${esc(err.uid)}</code> bernilai <code>true</code> di Firebase Console → Realtime Database → Data, lalu masuk lagi.</p>`;
+    }
+    tampilPesan(el, "galat", html);
+  } finally {
+    b.disabled = false;
+    b.textContent = "Masuk";
+  }
+}
+
+function siapkanIsi() {
+  $("#admin-nama").textContent = adminApi?.email || "—";
+  const st = S.semua[G.id] || {};
+  // isi awal = identitas sekarang; admin tinggal mengubah yang perlu
+  $("#ganti-id").value = G.id || "";
+  $("#ganti-nama").value = teksPendek(st.nama, 40);
+  $("#ganti-lokasi").value = teksPendek(st.lokasi, 60);
+  segarPilihanUnit();
+  cekIsian(false);
+}
+
+function segarPilihanUnit() {
+  const id = $("#ganti-id").value.trim();
+  for (const b of $$("#ganti-isi [data-unit]")) {
+    b.setAttribute("aria-pressed", String(id === `tong-${b.dataset.unit.padStart(2, "0")}`));
+  }
+}
+
+// Periksa isian. akhir = saat tombol kirim ditekan (pesan "belum diisi/belum diubah" baru muncul di sini).
+function cekIsian(akhir) {
+  const inId = $("#ganti-id");
+  const id = inId.value.trim();
+  const nama = teksPendek($("#ganti-nama").value, 40);
+  const lokasi = teksPendek($("#ganti-lokasi").value, 60);
+  const el = $("#isi-pesan");
+  const stNow = S.semua[G.id] || {};
+  const salah = (teks) => {
+    inId.setAttribute("aria-invalid", "true");
+    tampilPesan(el, "galat", esc(teks));
+    return { ok: false };
+  };
+  inId.removeAttribute("aria-invalid");
+  if (!id) {
+    if (akhir) return salah("Isi ID unit baru, atau pilih Unit 1–4.");
+    el.hidden = true;
+    return { ok: false };
+  }
+  if (!POLA_ID.test(id)) return salah("ID hanya boleh huruf kecil, angka, dan tanda minus (maks. 32 karakter), dan tidak diawali tanda minus.");
+  if (id === "auto") return salah("ID auto hanya bisa dipakai lewat config.h. Isi ID lengkap, mis. tong-05.");
+  const lain = S.semua[id];
+  const seriLain = kunciSeri(lain);
+  if (lain && seriLain && seriLain !== G.seri && keadaanDari(lain, id) === "online") {
+    return salah(`ID ${id} sedang dipakai unit lain yang online (nomor seri ${seriDari(lain)}). Pilih ID lain.`);
+  }
+  const sama = id === G.id && nama === teksPendek(stNow.nama, 40) && lokasi === teksPendek(stNow.lokasi, 60);
+  if (sama && akhir) {
+    tampilPesan(el, "galat", "Belum ada yang diubah.");
+    return { ok: false };
+  }
+  // keterangan (tidak menghalangi)
+  const ket = [];
+  if (id === G.id) ket.push(`ID tetap ${esc(id)}; hanya nama/lokasi yang diubah. Unit tetap mulai ulang sebentar.`);
+  else if (lain && seriLain === G.seri) ket.push(`Kembali ke ID lama: hitungan dan riwayat ${esc(id)} dilanjutkan.`);
+  else if (lain && seriLain) ket.push(`ID ${esc(id)} pernah dipakai unit lain (nomor seri ${esc(seriDari(lain))}, kabar terakhir ${esc(kapanKabar(lain.updated_at))}). Hitungan dan riwayatnya akan dilanjutkan unit ini.`);
+  else if (lain) ket.push(`ID ${esc(id)} sudah punya data (hitungan dan riwayatnya akan dilanjutkan unit ini).`);
+  else ket.push(`ID baru: hitungan ${esc(id)} mulai dari 0. Data ${esc(G.id)} tetap tersimpan.`);
+  if (keadaanDari(stNow, G.id) !== "online") ket.push("Unit sedang tidak online: perintah menunggu sampai unit online lagi.");
+  const tunggu = S.perintah[G.seri];
+  if (tunggu) ket.push(`Perintah sebelumnya (${tunggu.id === G.id ? "ubah nama/lokasi" : `ganti ke ${esc(tunggu.id)}`}) belum diambil unit dan akan ditimpa.`);
+  tampilPesan(el, "info", ket.map((x) => `<p>${x}</p>`).join(""));
+  return { ok: !sama, id, nama, lokasi };
+}
+
+async function kirimGanti(e) {
+  e.preventDefault();
+  const h = cekIsian(true);
+  if (!h.ok) return;
+  const b = $("#btn-kirim-ganti");
+  b.disabled = true;
+  b.textContent = "Mengirim…";
+  try {
+    const api = await ambilAdmin();
+    const { t } = await api.kirim(G.seri, { id: h.id, nama: h.nama, lokasi: h.lokasi });
+    const st = S.semua[G.id];
+    G.proses = {
+      seri: G.seri, dari: G.id, id: h.id, t: t || sekarang(), mulai: Date.now(),
+      online: keadaanDari(st, G.id) === "online", dilihat: false, diambil: false, selesai: false, diganti: false,
+    };
+    tampilTahap("proses");
+    cekProses();
+    renderProses();
+    renderArmada();
+  } catch (err) {
+    if (err?.kode === "sesi") {
+      tampilTahap("masuk");
+      siapkanMasuk();
+      tampilPesan($("#masuk-pesan"), "galat", esc(err.message));
+    } else {
+      tampilPesan($("#isi-pesan"), "galat", esc(err?.message || err));
+    }
+  } finally {
+    b.disabled = false;
+    b.textContent = "Kirim ke unit";
+  }
+}
+
+// Ikuti perintah yang sedang berjalan dari data terbaru (dipanggil saat data datang dan tiap detik).
+function cekProses() {
+  const p = G.proses;
+  if (!p || p.selesai) return;
+  const cmd = S.perintah[p.seri];
+  if (cmd && cmd.id === p.id && Math.abs(cmd.t - p.t) < 2 * MENIT && !p.dilihat) {
+    p.dilihat = true;
+    p.t = cmd.t; // cap waktu server yang tepat
+  } else if (cmd && p.dilihat && cmd.t !== p.t) {
+    p.diganti = true; // ditimpa perintah lain
+  } else if (!cmd && p.dilihat) {
+    p.diambil = true;
+  }
+  const st = S.semua[p.id];
+  const u = angka(st?.updated_at);
+  const up = angka(st?.uptime_s);
+  // board yang sama, mulai menyala setelah perintah dikirim (toleransi 5 detik)
+  if (st && kunciSeri(st) === p.seri && u && u > p.t && up != null && u - up * 1000 >= p.t - 5000) {
+    p.diambil = true;
+    p.selesai = true;
+    p.waktuSelesai = Date.now();
+    if (G.seri === p.seri) {
+      G.id = p.id; // judul dialog menampilkan unit di ID barunya
+      if ($("#dlg-ganti").open) renderUnitGanti();
+    }
+    toast(`${namaAlat(p.id, st)} (${p.id}) sudah aktif.`);
+    // dashboard ikut pindah ke ID baru kalau sedang membuka unit ini
+    if (S.alat === p.dari && p.id !== p.dari) bukaAlat(p.id, { olehPengguna: true });
+  }
+}
+
+function renderProses() {
+  const p = G.proses;
+  if (!p) return;
+  const lewat = Date.now() - p.mulai;
+  const habis = !p.selesai && lewat > BATAS_TUNGGU_MS;
+  const langkah = (nama, s) => { $(`#ganti-proses [data-langkah="${nama}"]`).dataset.s = s; };
+  langkah("kirim", "ok");
+  langkah("ambil", p.diambil ? "ok" : p.diganti ? "gagal" : habis ? "gagal" : "jalan");
+  langkah("nyala", p.selesai ? "ok" : !p.diambil ? "" : habis ? "gagal" : "jalan");
+  $("#proses-nyala").textContent = p.id === p.dari ? "Unit menyala lagi dengan nama/lokasi baru" : `Unit menyala lagi sebagai ${p.id}`;
+  $("#proses-waktu").textContent = p.selesai ? `Selesai dalam ${lamaTunggu(p.waktuSelesai - p.mulai)}` : `Menunggu ${lamaTunggu(lewat)}`;
+  const el = $("#proses-pesan");
+  if (p.selesai) {
+    tampilPesan(el, "ok", `${esc(namaAlat(p.id))} sekarang aktif sebagai <b>${esc(p.id)}</b>.`);
+  } else if (p.diganti) {
+    tampilPesan(el, "waspada", "Perintah ini sudah ditimpa perintah lain dari admin.");
+  } else if (habis && !p.diambil) {
+    tampilPesan(el, "waspada", "<p>Unit belum mengambil perintah setelah 2 menit.</p><p>Pastikan unit menyala, tersambung WiFi, dan sudah memakai firmware v1.6. Perintah tetap menunggu dan dijalankan begitu unit online, atau batalkan di bawah.</p>");
+  } else if (habis) {
+    tampilPesan(el, "waspada", `Unit sudah menerima perintah dan mulai ulang, tapi belum mengirim kabar sebagai ${esc(p.id)}. Cek WiFi unit.`);
+  } else if (!p.online) {
+    tampilPesan(el, "info", "Unit sedang tidak online. Perintah dijalankan begitu unit online lagi; dialog ini boleh ditutup.");
+  } else {
+    el.hidden = true;
+  }
+  $("#btn-batal-perintah").hidden = p.selesai || p.diambil || p.diganti;
+  $("#btn-selesai-ganti").hidden = !p.selesai;
+  $("#btn-tutup-proses").hidden = p.selesai;
+}
+
+async function batalGanti() {
+  const p = G.proses;
+  if (!p) return;
+  const b = $("#btn-batal-perintah");
+  b.disabled = true;
+  try {
+    const api = await ambilAdmin();
+    await api.batal(p.seri);
+    G.proses = null;
+    toast("Perintah dibatalkan.");
+    renderArmada();
+    renderPerangkat();
+    if (api.email) {
+      tampilTahap("isi");
+      siapkanIsi();
+    } else {
+      tampilTahap("masuk");
+      siapkanMasuk();
+    }
+  } catch (err) {
+    tampilPesan($("#proses-pesan"), "galat", esc(err?.message || err));
+  } finally {
+    b.disabled = false;
+  }
+}
+
+function pasangGanti() {
+  const dlg = $("#dlg-ganti");
+  $("#btn-ganti-id").addEventListener("click", bukaGanti);
+  const tutup = () => dlg.close();
+  $("#btn-tutup-ganti").addEventListener("click", tutup);
+  for (const b of $$("#dlg-ganti [data-tutup-ganti]")) b.addEventListener("click", tutup);
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => {
+    if (G.proses?.selesai) G.proses = null; // dibuka lagi = mulai dari formulir
+  });
+  dlg.addEventListener("click", async (e) => {
+    const b = e.target.closest?.("[data-salin]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.salin); toast("UID disalin."); } catch { toast(`UID: ${b.dataset.salin}`); }
+  });
+  $("#ganti-masuk").addEventListener("submit", kirimMasuk);
+  $("#ganti-isi").addEventListener("submit", kirimGanti);
+  $("#btn-lihat-sandi").addEventListener("click", () => {
+    const inp = $("#admin-sandi");
+    const lihat = inp.type === "password";
+    inp.type = lihat ? "text" : "password";
+    $("#btn-lihat-sandi").setAttribute("aria-pressed", String(lihat));
+    $("#btn-lihat-sandi").setAttribute("aria-label", lihat ? "Sembunyikan password" : "Tampilkan password");
+  });
+  for (const inp of [$("#admin-email"), $("#admin-sandi")]) inp.addEventListener("input", () => inp.removeAttribute("aria-invalid"));
+  $("#btn-keluar-admin").addEventListener("click", async () => {
+    (await ambilAdmin()).keluar();
+    toast("Keluar dari akun admin.");
+    tampilTahap("masuk");
+    siapkanMasuk();
+  });
+  $("#btn-batal-perintah").addEventListener("click", batalGanti);
+  // ID: huruf besar jadi kecil, spasi/titik/garis bawah jadi "-" (sama seperti firmware), posisi kursor tetap
+  $("#ganti-id").addEventListener("input", () => {
+    const inp = $("#ganti-id");
+    const v = inp.value;
+    const n = v.toLowerCase().replace(/[ _.]/g, "-");
+    if (n !== v) {
+      const pos = inp.selectionStart;
+      inp.value = n;
+      inp.setSelectionRange(pos, pos);
+    }
+    segarPilihanUnit();
+    cekIsian(false);
+  });
+  for (const id of ["#ganti-nama", "#ganti-lokasi"]) $(id).addEventListener("input", () => cekIsian(false));
+  for (const b of $$("#ganti-isi [data-unit]")) {
+    b.addEventListener("click", () => {
+      const n = Number(b.dataset.unit);
+      const id = `tong-${String(n).padStart(2, "0")}`;
+      const lain = S.semua[id];
+      $("#ganti-id").value = id;
+      // ID yang sudah pernah ada: pakai nama/lokasi terakhirnya (mis. kembali ke tong-01)
+      $("#ganti-nama").value = teksPendek(lain?.nama, 40) || `SmartBin ${n}`;
+      if (lain) $("#ganti-lokasi").value = teksPendek(lain.lokasi, 60);
+      segarPilihanUnit();
+      cekIsian(false);
+    });
+  }
+}
+
 // ------------------------------------------------------------------ pilih alat
 // Buka satu alat: angka, log, dan grafik di halaman berganti ke alat itu.
 function bukaAlat(id, { olehPengguna = false } = {}) {
@@ -1153,6 +1559,10 @@ function detik() {
   segarkanWaktuLog();
   evaluasiNotif();
   if (detikKe % 30 === 0) renderGrafik();
+  if (G.proses) {
+    cekProses();
+    if (G.tahap === "proses" && $("#dlg-ganti").open) renderProses();
+  }
 }
 
 function terimaHariIni(arr) {
@@ -1200,6 +1610,19 @@ const handler = {
     renderArmada();
     segarTombolDemo();
     evaluasiNotif();
+    if (G.proses) cekProses();
+    if ($("#dlg-ganti").open) {
+      renderUnitGanti();
+      if (G.tahap === "proses") renderProses();
+    }
+  },
+  // Perintah ganti ID yang belum diambil unit: { "<seri>": { id, nama, lokasi, t } }
+  perintah(v) {
+    S.perintah = saringPerintah(v);
+    cekProses();
+    renderPerangkat();
+    renderArmada();
+    if (G.tahap === "proses" && $("#dlg-ganti").open) renderProses();
   },
   hitung(v) {
     S.hitung = v && typeof v === "object" ? v : null;
@@ -1282,6 +1705,7 @@ async function mulai() {
     : `Data langsung dari Firebase Realtime Database · /${CONFIG.pathData || "smartbin"}`;
 
   pasangDialog();
+  pasangGanti();
   if (MODE_DEMO) pasangDemo();
   buatGrafik();
 

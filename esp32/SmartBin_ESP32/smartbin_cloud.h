@@ -25,11 +25,14 @@
  * lokasi, dan WiFi diatur per unit lewat HP: tahan tombol BOOT 3 detik -> sambungkan HP ke WiFi
  * "SmartBin-Setup-XXXX" (password SETUP_AP_PASSWORD) -> pilih Unit 1..N atau isi ID sendiri -> Simpan.
  * Tanpa pengaturan HP, dipakai ID_ALAT di config.h ("auto" = ID dari nomor seri chip, mis. tong-3fa91c).
+ * Sejak v1.6 ID unit juga bisa diganti dari website oleh akun admin (tombol pensil di kartu alat):
+ * alat mengecek /<PATH_DATA>/perintah/<nomor seri> tiap INTERVAL_PERINTAH_MS, lalu mulai ulang dengan ID baru.
  * Akun Firebase sama untuk semua unit. Data tiap alat disimpan terpisah di database:
  *   /<PATH_DATA>/status/<ID_ALAT>    status terakhir (isi bak, baterai, sinyal, nama, lokasi)
  *   /<PATH_DATA>/hitung/<ID_ALAT>    total sampah sejak awal
  *   /<PATH_DATA>/sampah/<ID_ALAT>    log setiap sampah yang dipilah
  *   /<PATH_DATA>/riwayat/<ID_ALAT>   titik grafik isi bak
+ *   /<PATH_DATA>/perintah/<seri>     perintah ganti ID dari website (seri = MAC tanpa titik dua, huruf kecil)
  * Website otomatis menampilkan semua alat di "Daftar alat".
  */
 
@@ -51,7 +54,7 @@
 #include <DNSServer.h>      // supaya halaman setup langsung terbuka di HP (captive portal)
 #include "config.h"
 
-#define SMARTBIN_VERSI "1.5"
+#define SMARTBIN_VERSI "1.6"
 
 // Mode setup (v1.5): tahan tombol BOOT 3 detik saat alat menyala -> ESP32 membuat WiFi
 // "SmartBin-Setup-XXXX"; sambungkan HP, lalu atur ID unit, nama, lokasi, dan WiFi dari halaman yang terbuka.
@@ -70,6 +73,11 @@
 #endif
 #ifndef JUMLAH_UNIT_CEPAT
 #define JUMLAH_UNIT_CEPAT 4              // tombol pilihan cepat "Unit 1".."Unit N" di halaman setup
+#endif
+// Ganti ID dari website (v1.6): selang alat mengecek perintah dari website. 0 = fitur dimatikan.
+// Tiap cek = 1 request HTTPS (±5 KB), jadi 20 detik ≈ 0,6 GB/bulan per unit (kuota Spark 10 GB/bulan).
+#ifndef INTERVAL_PERINTAH_MS
+#define INTERVAL_PERINTAH_MS 20000UL
 #endif
 
 // Setelan pembacaan HC-SR04. Nilai bawaan ini cukup untuk kebanyakan tong; kalau perlu, timpa di config.h.
@@ -142,7 +150,10 @@ static String lokasiAlat;
 static String wifiSsid;
 static String wifiPass;    // jangan pernah dicetak
 static String macAlat;     // nomor seri unit (alamat MAC chip), mis. "A4:CF:12:3F:A9:1C"
+static String seriAlat;    // nomor seri untuk alamat data perintah, mis. "a4cf123fa91c"
 static bool identitasDariHp = false, wifiDariHp = false;
+static bool identitasDariWeb = false;  // identitas di flash berasal dari perintah website, bukan HP
+static String tPerintahTerakhir;       // cap waktu perintah website terakhir yang sudah dijalankan
 static String idToken;
 static uint32_t tokenDiambil = 0;
 static uint32_t tokenUmur = 0;
@@ -481,6 +492,94 @@ static String ambilJson(const String& s, const char* kunci) {
   return s.substring(i, j);
 }
 
+#if INTERVAL_PERINTAH_MS > 0  // helper JSON di bawah hanya dipakai cekPerintah() (ganti ID dari website)
+static void tambahUtf8(String& o, uint32_t u) {
+  if (u < 0x80) {
+    o += (char)u;
+  } else if (u < 0x800) {
+    o += (char)(0xC0 | (u >> 6));
+    o += (char)(0x80 | (u & 0x3F));
+  } else if (u < 0x10000) {
+    o += (char)(0xE0 | (u >> 12));
+    o += (char)(0x80 | ((u >> 6) & 0x3F));
+    o += (char)(0x80 | (u & 0x3F));
+  } else {
+    o += (char)(0xF0 | (u >> 18));
+    o += (char)(0x80 | ((u >> 12) & 0x3F));
+    o += (char)(0x80 | ((u >> 6) & 0x3F));
+    o += (char)(0x80 | (u & 0x3F));
+  }
+}
+
+// Posisi awal nilai sebuah kunci di objek JSON datar (sesudah ':'), atau -1 kalau tidak ada.
+// Hanya kunci sungguhan yang cocok: diawali '{' atau ',' dan diikuti ':', jadi teks yang kebetulan
+// berisi "kunci" (tanda kutipnya ter-escape) dilewati.
+static int posisiNilai(const String& s, const char* kunci) {
+  String pola = String("\"") + kunci + "\"";
+  int n = s.length();
+  for (int i = s.indexOf(pola); i >= 0; i = s.indexOf(pola, i + 1)) {
+    int k = i - 1;
+    while (k >= 0 && isspace((unsigned char)s[k])) k--;
+    if (k < 0 || (s[k] != '{' && s[k] != ',')) continue;
+    int j = i + pola.length();
+    while (j < n && isspace((unsigned char)s[j])) j++;
+    if (j >= n || s[j] != ':') continue;
+    j++;
+    while (j < n && isspace((unsigned char)s[j])) j++;
+    return j;
+  }
+  return -1;
+}
+
+// Ambil nilai teks lengkap dengan escape-nya (\" \\ \n \uXXXX), mis. {"nama":"Kantin \"A\""} -> Kantin "A".
+// false kalau kuncinya tidak ada atau nilainya bukan teks.
+static bool ambilTeksJson(const String& s, const char* kunci, String& hasil) {
+  int n = s.length();
+  int j = posisiNilai(s, kunci);
+  if (j < 0 || j >= n || s[j] != '"') return false;
+  String o;
+  for (j++; j < n; j++) {
+    char c = s[j];
+    if (c == '"') {
+      hasil = o;
+      return true;
+    }
+    if (c != '\\') {
+      o += c;
+      continue;
+    }
+    if (++j >= n) return false;
+    c = s[j];
+    if (c != 'u') {
+      o += c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c;  // \" \\ \/
+      continue;
+    }
+    if (j + 4 >= n) return false;
+    uint32_t u = strtoul(s.substring(j + 1, j + 5).c_str(), nullptr, 16);
+    j += 4;
+    if (u >= 0xD800 && u <= 0xDBFF && j + 6 < n && s[j + 1] == '\\' && s[j + 2] == 'u') {  // pasangan surrogate
+      uint32_t lo = strtoul(s.substring(j + 3, j + 7).c_str(), nullptr, 16);
+      if (lo >= 0xDC00 && lo <= 0xDFFF) {
+        u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+        j += 6;
+      }
+    }
+    if (u == 0 || (u >= 0xD800 && u <= 0xDFFF)) continue;  // karakter tidak sah dilewati
+    tambahUtf8(o, u);
+  }
+  return false;
+}
+
+// Angka bulat positif (mis. cap waktu) sebagai teks, "" kalau tidak ada.
+static String ambilAngkaJson(const String& s, const char* kunci) {
+  int j = posisiNilai(s, kunci);
+  if (j < 0) return String();
+  int k = j;
+  while (k < (int)s.length() && isdigit((unsigned char)s[k])) k++;
+  return s.substring(j, k);
+}
+#endif  // INTERVAL_PERINTAH_MS > 0
+
 // Password akun masih contoh dari config.h (akun ESP32 belum dibuat)?
 static bool akunBelumDiisi() { return strlen(PERANGKAT_PASSWORD) == 0 || strncmp(PERANGKAT_PASSWORD, "GANTI", 5) == 0; }
 
@@ -603,8 +702,11 @@ static bool kirimStatus() {
   b += ",\"mac\":\"";
   b += macAlat;
   b += "\",\"pengaturan\":\"";
-  b += identitasDariHp ? "hp" : "config.h";
+  b += identitasDariHp ? (identitasDariWeb ? "web" : "hp") : "config.h";
   b += "\",";
+#if INTERVAL_PERINTAH_MS > 0
+  b += "\"ganti_id\":true,";  // website: alat ini bisa diganti ID-nya dari website
+#endif
   for (int i = 0; i < 2; i++) {
     b += "\"";
     b += NAMA[i];
@@ -877,6 +979,9 @@ static void muatPengaturan() {
   char buf[18];
   snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5]);
   macAlat = buf;
+  seriAlat = macAlat;
+  seriAlat.replace(":", "");
+  seriAlat.toLowerCase();
 
   idAlat = idDariTeks(ID_ALAT);
   namaAlat = NAMA_ALAT;
@@ -892,13 +997,16 @@ static void muatPengaturan() {
       namaAlat = p.getString("nama", "");
       lokasiAlat = p.getString("lokasi", "");
       identitasDariHp = true;
+      identitasDariWeb = p.getBool("web", false);
     } else {  // config.h diubah setelah pengaturan HP: config.h yang dipakai, pengaturan HP dibuang
       p.remove("id");
       p.remove("nama");
       p.remove("lokasi");
       p.remove("cfg_id");
+      p.remove("web");
     }
   }
+  tPerintahTerakhir = p.getString("web_t", "");
   if (p.isKey("ssid")) {
     if (p.getUInt("cfg_wifi", 0) == sidikWifiConfig()) {
       wifiSsid = p.getString("ssid", "");
@@ -1115,6 +1223,7 @@ static void modeSetup() {
     p.putString("nama", nama);
     p.putString("lokasi", lokasi);
     p.putUInt("cfg_id", sidikIdentitasConfig());
+    p.remove("web");  // identitas sekarang dari HP, bukan dari website
     p.putString("ssid", ssid);
     p.putString("pass", pass);
     p.putUInt("cfg_wifi", sidikWifiConfig());
@@ -1171,6 +1280,76 @@ static void modeSetup() {
   ESP.restart();
 }
 
+// ============================================================ ganti ID dari website (v1.6)
+// Akun admin menulis /<PATH_DATA>/perintah/<seri> = {"id","nama","lokasi","t"} lewat website (aturan database
+// menolak tulisan dari akun lain). Alat mengambilnya, menyimpan identitas baru di flash (sama seperti mode setup
+// HP, WiFi tidak diubah), menghapus perintahnya sebagai tanda diterima, lalu mulai ulang memakai ID baru.
+#if INTERVAL_PERINTAH_MS > 0
+static bool mulaiUlangTertunda = false;
+
+// Mulai ulang hanya saat aman: nampan diam dan semua sampah serta hitungan sudah terkirim.
+static bool amanMulaiUlang() {
+  return uxQueueMessagesWaiting(antrian) == 0 && !hitungPerluDikirim && !sedangMemilah();
+}
+
+// false kalau Firebase gagal dihubungi (dicoba lagi nanti).
+static bool cekPerintah() {
+  if (seriAlat.length() != 12) return true;
+  String jalur = String("perintah/") + seriAlat;
+  String r;
+  if (!ok(db("GET", jalur, "", &r))) return false;
+  r.trim();
+  if (r.length() == 0 || r == "null") return true;  // tidak ada perintah
+
+  String mentah, nama, lokasi;
+  bool adaId = ambilTeksJson(r, "id", mentah);
+  ambilTeksJson(r, "nama", nama);  // tidak ada = dikosongkan
+  ambilTeksJson(r, "lokasi", lokasi);
+  String t = ambilAngkaJson(r, "t");
+  mentah.trim();
+  String id = adaId && mentah.length() > 0 ? idDariTeks(mentah) : String();
+  if (id != mentah && !mentah.equalsIgnoreCase("auto")) id = "";  // hanya ID baku (website juga mengeceknya)
+  nama = teksBersih(nama, 40);
+  lokasi = teksBersih(lokasi, 60);
+
+  // Tidak sah, atau sudah dijalankan (alat sudah memakai identitas ini): cukup dihapus.
+  bool sudah = (id == idAlat && nama == namaAlat && lokasi == lokasiAlat) || (t.length() > 0 && t == tPerintahTerakhir);
+  if (id.length() == 0 || sudah) {
+    if (id.length() == 0) Serial.println("[SmartBin] Perintah dari website tidak sah, dihapus");
+    db("DELETE", jalur, "");
+    return true;
+  }
+  if (!amanMulaiUlang()) return true;  // nampan sedang memilah / data belum terkirim: dicek lagi nanti
+
+  Preferences p;
+  if (!p.begin("smartbin", false)) return true;
+  p.putString("id", id);
+  p.putString("nama", nama);
+  p.putString("lokasi", lokasi);
+  p.putUInt("cfg_id", sidikIdentitasConfig());
+  p.putBool("web", true);
+  p.putString("web_t", t);
+  bool tersimpan = p.getString("id", "") == id && p.getString("web_t", "") == t;
+  p.end();
+  if (!tersimpan) {
+    Serial.println("[SmartBin] Gagal menyimpan ID baru ke flash, perintah dicoba lagi nanti");
+    return true;
+  }
+  if (id == idAlat) Serial.printf("[SmartBin] Perintah dari website: nama/lokasi \"%s\" diubah\n", id.c_str());
+  else Serial.printf("[SmartBin] Perintah dari website: ganti ID \"%s\" menjadi \"%s\"\n", idAlat.c_str(), id.c_str());
+  db("DELETE", jalur, "");  // tanda perintah diterima; kalau gagal, dihapus setelah mulai ulang (lihat "sudah")
+  mulaiUlangTertunda = true;
+  return true;
+}
+
+static void mulaiUlangIdBaru() {
+  Serial.println("[SmartBin] Mulai ulang memakai ID baru...");
+  Serial.flush();
+  vTaskDelay(pdMS_TO_TICKS(200));
+  ESP.restart();
+}
+#endif  // INTERVAL_PERINTAH_MS > 0
+
 static void tugas(void*) {
   uint32_t tUkur = 0, tStatus = 0, tRiwayat = 0;
   // Penundaan disimpan sebagai mulai + lama (dicek dengan sejak), bukan tenggat millis() + x,
@@ -1178,6 +1357,10 @@ static void tugas(void*) {
   uint32_t tundaUkurMulai = 0, tundaUkurLama = 0;  // tunda ukur setelah sampah masuk
   uint32_t jedaMulai = 0, jedaLama = 0;            // jeda kirim setelah ada yang gagal
   bool perluUkur = true, statusPernah = false, riwayatPernah = false;
+#if INTERVAL_PERINTAH_MS > 0
+  uint32_t tPerintah = 0;                          // pengecekan perintah ganti ID dari website
+  bool perintahPernah = false;
+#endif
   int statusTerkirim[3] = {-100, -100, -100};  // basah, kering, baterai saat status terakhir dikirim
   int riwayatTerkirim[2] = {-100, -100};
 
@@ -1251,6 +1434,19 @@ static void tugas(void*) {
       }
     }
 
+#if INTERVAL_PERINTAH_MS > 0
+    // 6) perintah ganti ID dari website; mulai ulang setelah sampah & hitungan terkirim dan nampan diam
+    if (!gagal && !mulaiUlangTertunda && (!perintahPernah || sejak(tPerintah) >= (uint32_t)INTERVAL_PERINTAH_MS)) {
+      if (cekPerintah()) {
+        tPerintah = millis();
+        perintahPernah = true;
+      } else {
+        gagal = true;
+      }
+    }
+    if (mulaiUlangTertunda && amanMulaiUlang()) mulaiUlangIdBaru();
+#endif
+
     if (gagal) {
       jedaMulai = millis();
       jedaLama = loginGagal ? 30000UL : 5000UL;
@@ -1312,9 +1508,10 @@ inline void smartbinMulai() {
   Serial.printf("[SmartBin] v%s mulai sebagai alat \"%s\"%s%s (nomor seri %s), menyambung ke WiFi \"%s\"...\n",
                 SMARTBIN_VERSI, idAlat.c_str(), namaAlat.length() > 0 ? " - " : "", namaAlat.c_str(), macAlat.c_str(),
                 wifiSsid.c_str());
-  if (identitasDariHp || wifiDariHp) {
-    Serial.printf("[SmartBin] Memakai pengaturan dari HP (mode setup) untuk:%s%s\n", identitasDariHp ? " ID/nama/lokasi" : "",
-                  wifiDariHp ? " WiFi" : "");
+  if (identitasDariWeb) Serial.println("[SmartBin] ID/nama/lokasi diatur dari website (akun admin)");
+  if ((identitasDariHp && !identitasDariWeb) || wifiDariHp) {
+    Serial.printf("[SmartBin] Memakai pengaturan dari HP (mode setup) untuk:%s%s\n",
+                  identitasDariHp && !identitasDariWeb ? " ID/nama/lokasi" : "", wifiDariHp ? " WiFi" : "");
   }
   Serial.println("[SmartBin] Tahan tombol BOOT 3 detik untuk mode setup (ganti unit / WiFi lewat HP).");
   if (wifiSsid.length() == 0 || wifiSsid == "NAMA_WIFI") {
