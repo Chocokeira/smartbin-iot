@@ -1,7 +1,23 @@
 {
   "rules": {
+    "admin": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
     "smartbin": {
       ".read": true,
+      "perintah": {
+        "$seri": {
+          ".write": "auth != null && ((root.child('admin').child(auth.uid).val() === true && $seri.matches(/^[0-9a-f]{12}$/)) || (auth.uid === 'X3aVnM3lGJgSQH9NDIiE47nfjB83' && !newData.exists()))",
+          ".validate": "newData.hasChildren(['id', 't'])",
+          "id": { ".validate": "newData.isString() && newData.val().length <= 32 && newData.val().matches(/^[a-z0-9][a-z0-9-]*$/)" },
+          "nama": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "lokasi": { ".validate": "newData.isString() && newData.val().length <= 60" },
+          "t": { ".validate": "newData.val() === now" },
+          "$lain": { ".validate": false }
+        }
+      },
       "$jenis": {
         "$alat": {
           ".write": "auth != null && auth.uid === 'X3aVnM3lGJgSQH9NDIiE47nfjB83' && ($jenis === 'status' || $jenis === 'hitung' || $jenis === 'sampah' || $jenis === 'riwayat') && $alat.length <= 32 && $alat.matches(/^[a-z0-9][a-z0-9-]*$/)",
